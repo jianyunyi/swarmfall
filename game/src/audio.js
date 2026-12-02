@@ -1,0 +1,105 @@
+export function createAudio() {
+  let context = null;
+  let master = null;
+  let muted = false;
+
+  function unlock() {
+    if (context) {
+      if (context.state === 'suspended') context.resume().catch(() => {});
+      return context;
+    }
+    const AudioContextClass = globalThis.AudioContext || globalThis.webkitAudioContext;
+    if (!AudioContextClass) return null;
+    try {
+      context = new AudioContextClass();
+      master = context.createGain();
+      master.gain.value = muted ? 0 : 0.5;
+      master.connect(context.destination);
+      if (context.state === 'suspended') context.resume().catch(() => {});
+    } catch (_) {
+      context = null;
+      master = null;
+    }
+    return context;
+  }
+
+  function setMuted(value) {
+    muted = Boolean(value);
+    if (master && context) master.gain.setTargetAtTime(muted ? 0 : 0.5, context.currentTime, 0.015);
+  }
+
+  function isMuted() {
+    return muted;
+  }
+
+  function tone(type, from, to, duration, volume = 0.2, delay = 0, attack = 0.005) {
+    if (!context || !master) return;
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    const start = context.currentTime + delay;
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(from, start);
+    oscillator.frequency.exponentialRampToValueAtTime(Math.max(1, to), start + duration);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(volume, start + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    oscillator.connect(gain).connect(master);
+    oscillator.start(start);
+    oscillator.stop(start + duration + 0.03);
+  }
+
+  function noise(duration = 0.1, volume = 0.12, delay = 0, filterFrequency = 1800) {
+    if (!context || !master) return;
+    const length = Math.max(1, Math.floor(context.sampleRate * duration));
+    const buffer = context.createBuffer(1, length, context.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let index = 0; index < data.length; index += 1) {
+      data[index] = (Math.random() * 2 - 1) * (1 - index / data.length);
+    }
+    const source = context.createBufferSource();
+    const filter = context.createBiquadFilter();
+    const gain = context.createGain();
+    const start = context.currentTime + delay;
+    filter.type = 'lowpass';
+    filter.frequency.value = filterFrequency;
+    gain.gain.setValueAtTime(volume, start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    source.buffer = buffer;
+    source.connect(filter).connect(gain).connect(master);
+    source.start(start);
+    source.stop(start + duration + 0.02);
+  }
+
+  function shoot() { if (!context) return; tone('square', 880, 320, 0.105, 0.16); }
+  function hit() { if (!context) return; tone('triangle', 220, 130, 0.075, 0.12); noise(0.045, 0.045, 0, 2800); }
+  function boom() {
+    if (!context) return;
+    tone('sine', 160, 40, 0.48, 0.28);
+    noise(0.42, 0.18, 0.01, 900);
+  }
+  function breach() {
+    if (!context) return;
+    tone('sawtooth', 220, 220, 0.34, 0.14);
+    tone('sawtooth', 174, 174, 0.34, 0.13, 0.18);
+  }
+  function spark() {
+    if (!context) return;
+    tone('sine', 440, 520, 0.12, 0.11, 0);
+    tone('sine', 554, 660, 0.12, 0.11, 0.075);
+    tone('sine', 659, 784, 0.15, 0.11, 0.15);
+  }
+  function wave() {
+    if (!context) return;
+    tone('sine', 262, 262, 0.32, 0.12, 0);
+    tone('sine', 330, 330, 0.32, 0.11, 0.1);
+    tone('sine', 392, 392, 0.42, 0.11, 0.2);
+  }
+  function over() {
+    if (!context) return;
+    tone('sine', 392, 196, 0.9, 0.17, 0);
+    tone('triangle', 294, 147, 1.05, 0.12, 0.28);
+  }
+  function ui() { if (!context) return; tone('square', 660, 660, 0.06, 0.08); }
+
+  return { unlock, setMuted, isMuted, shoot, hit, boom, breach, spark, wave, over, ui };
+}
