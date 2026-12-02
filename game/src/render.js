@@ -20,6 +20,16 @@ const STARS = Array.from({ length: 88 }, (_, i) => ({
   phase: (i * 0.73) % (Math.PI * 2),
 }));
 
+const FAR_STARS = Array.from({ length: 142 }, (_, i) => {
+  // A tiny fixed-seed LCG makes a second, finer parallax field once at load.
+  let seed = (0x51A7 + i * 0x9E37) >>> 0;
+  const next = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  return { x: next() * W, y: next() * 475, r: 0.35 + next() * 0.48, a: 0.12 + next() * 0.24, phase: next() * Math.PI * 2 };
+});
+
 function roundedRect(ctx, x, y, w, h, radius) {
   const r = Math.min(radius, w / 2, h / 2);
   ctx.beginPath();
@@ -49,12 +59,35 @@ function drawBackground(ctx, time) {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
 
+  // ===== Nebula backdrop =====
+  const nebulae = [
+    { x: 205 + Math.sin(time * 0.018) * 14, y: 232 + Math.cos(time * 0.015) * 8, r: 285, color: 'rgba(119,66,173,0.15)' },
+    { x: 716 + Math.cos(time * 0.014) * 17, y: 298 + Math.sin(time * 0.017) * 10, r: 308, color: 'rgba(35,133,139,0.13)' },
+    { x: 510 + Math.sin(time * 0.011 + 2) * 12, y: 423 + Math.cos(time * 0.012) * 9, r: 252, color: 'rgba(177,76,69,0.075)' },
+  ];
+  for (const cloud of nebulae) {
+    const haze = ctx.createRadialGradient(cloud.x, cloud.y, 6, cloud.x, cloud.y, cloud.r);
+    haze.addColorStop(0, cloud.color);
+    haze.addColorStop(0.48, cloud.color.replace(/0\.\d+\)$/, '0.045)'));
+    haze.addColorStop(1, 'rgba(11,16,38,0)');
+    ctx.fillStyle = haze;
+    ctx.fillRect(cloud.x - cloud.r, cloud.y - cloud.r, cloud.r * 2, cloud.r * 2);
+  }
+
   const haze = ctx.createRadialGradient(495, 350, 35, 495, 350, 470);
   haze.addColorStop(0, 'rgba(50,62,112,0.19)');
   haze.addColorStop(1, 'rgba(11,16,38,0)');
   ctx.fillStyle = haze;
   ctx.fillRect(0, 0, W, 640);
 
+  // ===== Parallax starfields =====
+  for (const star of FAR_STARS) {
+    const driftX = ((star.x - time * 0.7) % W + W) % W;
+    const twinkle = 0.72 + 0.28 * Math.sin(time * 0.8 + star.phase);
+    ctx.globalAlpha = star.a * twinkle;
+    ctx.fillStyle = '#BCCBFF';
+    ctx.beginPath(); ctx.arc(driftX, star.y, star.r, 0, Math.PI * 2); ctx.fill();
+  }
   for (const star of STARS) {
     const twinkle = 0.78 + 0.22 * Math.sin(time * 1.3 + star.phase);
     ctx.globalAlpha = star.a * twinkle;
@@ -67,6 +100,21 @@ function drawBackground(ctx, time) {
       ctx.fillRect(star.x - 4, star.y - 0.4, 8, 0.8);
       ctx.fillRect(star.x - 0.4, star.y - 4, 0.8, 8);
     }
+  }
+  ctx.globalAlpha = 1;
+
+  // ===== Rising ember motes =====
+  for (let i = 0; i < 28; i += 1) {
+    const cycle = 7.5 + (i % 7) * 1.15;
+    const progress = ((time / cycle + i * 0.371) % 1 + 1) % 1;
+    const x = (i * 173 + 39) % W + Math.sin(time * 0.55 + i * 2.17) * (8 + i % 9);
+    const y = 635 - progress * 590;
+    const alpha = Math.sin(progress * Math.PI) * (0.1 + (i % 4) * 0.045);
+    ctx.globalAlpha = alpha;
+    glow(ctx, i % 5 === 0 ? '#FF7847' : C.ember, 8);
+    ctx.fillStyle = i % 5 === 0 ? '#FF8C57' : '#FFD07B';
+    ctx.beginPath(); ctx.ellipse(x, y, 1 + (i % 3) * 0.35, 2.4 + (i % 4) * 0.6, -0.25, 0, Math.PI * 2); ctx.fill();
+    clearGlow(ctx);
   }
   ctx.globalAlpha = 1;
 
@@ -105,6 +153,7 @@ function iColor(star) {
 }
 
 function drawDangerZone(ctx, time) {
+  // ===== Danger heat and crawling ember line =====
   ctx.save();
   const pulse = 0.78 + 0.22 * Math.sin(time * 3.1);
   const danger = ctx.createLinearGradient(0, RED_TOP, 0, EMBER_Y);
@@ -112,6 +161,12 @@ function drawDangerZone(ctx, time) {
   danger.addColorStop(0.48, `rgba(255,102,57,${0.075 * pulse})`);
   danger.addColorStop(1, `rgba(255,126,48,${0.18 * pulse})`);
   ctx.fillStyle = danger;
+  ctx.fillRect(0, RED_TOP, W, EMBER_Y - RED_TOP);
+
+  const heatBloom = ctx.createLinearGradient(0, RED_TOP, 0, EMBER_Y);
+  heatBloom.addColorStop(0, 'rgba(255,50,42,0)');
+  heatBloom.addColorStop(1, `rgba(255,69,35,${0.075 + pulse * 0.035})`);
+  ctx.fillStyle = heatBloom;
   ctx.fillRect(0, RED_TOP, W, EMBER_Y - RED_TOP);
 
   ctx.save();
@@ -137,6 +192,7 @@ function drawDangerZone(ctx, time) {
 }
 
 function drawRail(ctx, time) {
+  // ===== Ember rail =====
   const flicker = 0.78 + Math.sin(time * 17) * 0.08 + Math.sin(time * 6.4) * 0.06;
   ctx.save();
   ctx.globalAlpha = flicker;
@@ -154,9 +210,18 @@ function drawRail(ctx, time) {
   ctx.fillRect(0, RAIL_Y - 1, W, 3);
   ctx.fillStyle = 'rgba(255,179,71,0.4)';
   ctx.fillRect(0, RAIL_Y + 3, W, 1);
+  ctx.globalAlpha = 0.54 + 0.2 * Math.sin(time * 5.5);
+  ctx.fillStyle = '#FFF0B0';
+  for (let i = 0; i < 26; i += 1) {
+    const x = ((i * 131 + time * (34 + (i % 5) * 7)) % W + W) % W;
+    const y = RAIL_Y - 5 - ((i * 17 + time * (17 + (i % 4) * 5)) % 15);
+    const size = 0.8 + (i % 3) * 0.45;
+    ctx.fillRect(x, y, size, size * (1.6 + i % 3));
+  }
   ctx.restore();
 }
 
+// ===== Moth silhouettes and type accents =====
 function mothColor(type) {
   if (type === 'diver') return C.diver;
   if (type === 'bulwark') return C.bulwark;
@@ -191,8 +256,16 @@ function drawMoth(ctx, moth, time) {
 
   ctx.save();
   ctx.translate(x, y);
+  ctx.scale(1.35, 1.35);
   ctx.rotate(type === 'diver' ? -0.1 : Math.sin((moth.phase || 0) + time * 0.5) * 0.035);
-  glow(ctx, base, type === 'bulwark' ? 9 : type === 'mite' ? 3 : 5);
+  const haloRadius = r * (type === 'bulwark' ? 3.05 : type === 'mite' ? 2.25 : 2.7);
+  const halo = ctx.createRadialGradient(0, 0, r * 0.18, 0, 0, haloRadius);
+  halo.addColorStop(0, type === 'bulwark' ? 'rgba(229,216,255,0.34)' : type === 'diver' ? 'rgba(57,208,216,0.3)' : type === 'splitter' ? 'rgba(53,208,127,0.3)' : 'rgba(255,77,141,0.3)');
+  halo.addColorStop(0.46, type === 'bulwark' ? 'rgba(188,168,218,0.13)' : type === 'diver' ? 'rgba(57,208,216,0.12)' : type === 'splitter' ? 'rgba(53,208,127,0.12)' : 'rgba(255,77,141,0.13)');
+  halo.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath(); ctx.arc(0, 0, haloRadius, 0, Math.PI * 2); ctx.fill();
+  glow(ctx, base, type === 'bulwark' ? 13 : type === 'mite' ? 5 : 8);
 
   if (type === 'drifter') {
     // Two soft crescent wings cradle the single luminous body.
@@ -207,6 +280,22 @@ function drawMoth(ctx, moth, time) {
     ctx.quadraticCurveTo(r * (1.22 + flap), -r * 1.12, r * 1.45, -r * 0.12);
     ctx.quadraticCurveTo(r * 1.22, r * 0.86, r * 0.22, r * 0.48);
     ctx.closePath(); fillWing(ctx, redZone);
+    ctx.save();
+    ctx.globalAlpha = hit ? 0.65 : 0.78;
+    ctx.strokeStyle = '#FFB6D0'; ctx.lineWidth = Math.max(0.8, r * 0.055);
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.34, r * 0.24); ctx.quadraticCurveTo(-r * 0.94, -r * 0.14, -r * 1.23, -r * 0.46);
+    ctx.moveTo(-r * 0.38, r * 0.36); ctx.quadraticCurveTo(-r * 0.9, r * 0.3, -r * 1.16, r * 0.12);
+    ctx.moveTo(r * 0.34, r * 0.24); ctx.quadraticCurveTo(r * 0.94, -r * 0.14, r * 1.23, -r * 0.46);
+    ctx.moveTo(r * 0.38, r * 0.36); ctx.quadraticCurveTo(r * 0.9, r * 0.3, r * 1.16, r * 0.12);
+    ctx.stroke();
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = '#541D47';
+      ctx.beginPath(); ctx.ellipse(side * r * 0.93, -r * 0.12, r * 0.13, r * 0.22, side * -0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#FFD8E5';
+      ctx.beginPath(); ctx.arc(side * r * 0.93, -r * 0.12, r * 0.045, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.ellipse(0, 0, r * 0.43, r * 0.7, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#FFE8C8';
@@ -214,11 +303,22 @@ function drawMoth(ctx, moth, time) {
     ctx.strokeStyle = body; ctx.lineWidth = Math.max(1, r * 0.075);
     ctx.beginPath(); ctx.moveTo(-r * 0.1, -r * 0.45); ctx.quadraticCurveTo(-r * 0.55, -r * 1.1, -r * 0.78, -r * 0.86); ctx.moveTo(r * 0.1, -r * 0.45); ctx.quadraticCurveTo(r * 0.55, -r * 1.1, r * 0.78, -r * 0.86); ctx.stroke();
   } else if (type === 'diver') {
+    const streakPulse = 0.72 + 0.28 * Math.sin(time * 18 + (moth.phase || 0));
+    ctx.save(); ctx.globalAlpha = 0.35 + streakPulse * 0.25;
+    ctx.strokeStyle = '#9AF7F3'; ctx.lineWidth = Math.max(1, r * 0.075); ctx.lineCap = 'round';
+    for (let streak = -1; streak <= 1; streak += 1) {
+      const sx = streak * r * 0.36;
+      ctx.beginPath(); ctx.moveTo(sx, -r * (0.92 + Math.abs(streak) * 0.18));
+      ctx.lineTo(sx - streak * r * 0.16, -r * (1.7 + Math.abs(streak) * 0.14)); ctx.stroke();
+    }
+    ctx.restore();
     ctx.fillStyle = hit ? '#FFF4E0' : '#1E9CA9';
     ctx.beginPath(); ctx.moveTo(0, r * 1.52); ctx.lineTo(-r * 1.45, -r * 0.04); ctx.quadraticCurveTo(-r * 0.72, -r * 0.08, -r * 0.2, -r * 0.65); ctx.lineTo(0, -r * 0.39); ctx.lineTo(r * 0.2, -r * 0.65); ctx.quadraticCurveTo(r * 0.72, -r * 0.08, r * 1.45, -r * 0.04); ctx.closePath(); fillWing(ctx, redZone);
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.moveTo(0, r * 1.42); ctx.quadraticCurveTo(-r * 0.36, r * 0.28, -r * 0.25, -r * 0.62); ctx.quadraticCurveTo(0, -r, r * 0.25, -r * 0.62); ctx.quadraticCurveTo(r * 0.36, r * 0.28, 0, r * 1.42); ctx.fill();
     ctx.fillStyle = '#E9FFFF'; ctx.fillRect(-r * 0.1, -r * 0.38, r * 0.2, r * 0.25);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(0, -r * 0.22, r * 0.075, 0, Math.PI * 2); ctx.fill();
     if (moth.mode === 'telegraph') {
       const pulse = 0.55 + 0.45 * Math.sin(time * 20 + (moth.phase || 0));
       ctx.globalAlpha = pulse;
@@ -247,12 +347,28 @@ function drawMoth(ctx, moth, time) {
     ctx.beginPath(); ctx.moveTo(-r * 0.2, -r * 0.1); ctx.lineTo(r * 0.2, -r * 0.1); ctx.moveTo(-r * 0.2, r * 0.2); ctx.lineTo(r * 0.2, r * 0.2); ctx.stroke();
     ctx.fillStyle = '#FFF3DC';
     ctx.beginPath(); ctx.arc(0, -r * 0.1, r * 0.11, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); glow(ctx, '#7CFFD0', 9);
+    ctx.strokeStyle = 'rgba(196,255,218,0.92)'; ctx.lineWidth = Math.max(1, r * 0.055);
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.48); ctx.lineTo(0, r * 0.49);
+    ctx.moveTo(-r * 0.2, -r * 0.1); ctx.lineTo(r * 0.2, -r * 0.1);
+    ctx.moveTo(-r * 0.2, r * 0.2); ctx.lineTo(r * 0.2, r * 0.2); ctx.stroke();
+    clearGlow(ctx); ctx.restore();
   } else if (type === 'mite') {
     ctx.fillStyle = hit ? '#FFF4E0' : '#E43C83';
     ctx.beginPath(); ctx.moveTo(0, r * 1.06); ctx.lineTo(-r * 1.2, -r * 0.48); ctx.lineTo(-r * 0.18, -r * 0.22); ctx.lineTo(0, -r * 0.85); ctx.lineTo(r * 0.18, -r * 0.22); ctx.lineTo(r * 1.2, -r * 0.48); ctx.closePath(); fillWing(ctx, redZone);
     ctx.fillStyle = '#FFD7E5'; ctx.beginPath(); ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2); ctx.fill();
+    ctx.save();
+    const sparkPulse = 0.65 + 0.35 * Math.sin(time * 23 + (moth.phase || 0));
+    ctx.globalAlpha = sparkPulse; glow(ctx, '#FFD07A', 7);
+    ctx.strokeStyle = '#FFE5AA'; ctx.lineWidth = 1.2;
+    for (const side of [-1, 1]) {
+      const sx = side * r * 1.13; const sy = -r * 0.62;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + side * r * 0.28, sy - r * 0.2); ctx.lineTo(sx + side * r * 0.2, sy + r * 0.12); ctx.stroke();
+    }
+    clearGlow(ctx); ctx.restore();
   } else if (type === 'bulwark') {
-    ctx.fillStyle = hit ? '#FFF4E0' : '#82758F';
+    ctx.fillStyle = hit ? '#FFF4E0' : '#9787A8';
     ctx.beginPath();
     ctx.moveTo(-r * 0.18, r * 0.3);
     ctx.quadraticCurveTo(-r * 1.25, r * 0.68, -r * 1.65, -r * 0.18);
@@ -263,6 +379,16 @@ function drawMoth(ctx, moth, time) {
     ctx.quadraticCurveTo(r * 1.43, -r * 1.08, r * 1.65, -r * 0.18);
     ctx.quadraticCurveTo(r * 1.25, r * 0.68, r * 0.18, r * 0.3);
     ctx.closePath(); fillWing(ctx, redZone);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(246,236,255,0.68)'; ctx.lineWidth = Math.max(1, r * 0.06);
+    ctx.beginPath(); ctx.moveTo(-r * 1.38, -r * 0.22); ctx.lineTo(-r * 0.62, -r * 0.1); ctx.moveTo(r * 1.38, -r * 0.22); ctx.lineTo(r * 0.62, -r * 0.1); ctx.stroke();
+    for (const side of [-1, 1]) for (const rivet of [0, 1]) {
+      ctx.fillStyle = '#FFF2D6';
+      ctx.beginPath(); ctx.arc(side * r * (rivet ? 1.18 : 0.92), -r * (rivet ? 0.31 : 0.53), r * 0.055, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#8C647F';
+      ctx.beginPath(); ctx.arc(side * r * (rivet ? 1.18 : 0.92) + r * 0.018, -r * (rivet ? 0.31 : 0.53) - r * 0.018, r * 0.021, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.ellipse(0, 0, r * 0.72, r * 0.7, 0, 0, Math.PI * 2); ctx.fill();
     // Armoured shell arc and segmented plates.
@@ -281,11 +407,15 @@ function drawMoth(ctx, moth, time) {
     }
     ctx.fillStyle = '#F3ECF8';
     ctx.beginPath(); ctx.ellipse(0, -r * 0.08, r * 0.25, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.ellipse(-r * 0.06, -r * 0.15, r * 0.07, r * 0.12, -0.25, 0, Math.PI * 2); ctx.fill();
     const hp = shellHp;
-    for (let i = 0; i < (moth.maxHp || 6); i += 1) {
-      const px = (i - ((moth.maxHp || 6) - 1) / 2) * 7;
-      ctx.fillStyle = i < hp ? '#E9E4FF' : 'rgba(233,228,255,0.22)';
-      ctx.fillRect(px - 2, -r - 9, 4, 3);
+    const hpCount = moth.maxHp || 6;
+    for (let i = 0; i < hpCount; i += 1) {
+      const px = (i - (hpCount - 1) / 2) * 7;
+      ctx.fillStyle = i < hp ? '#FFF1BF' : 'rgba(233,228,255,0.36)';
+      ctx.strokeStyle = 'rgba(30,23,42,0.9)'; ctx.lineWidth = 1;
+      roundedRect(ctx, px - 2.4, -r - 10, 4.8, 4.5, 1.4);
+      ctx.fill(); ctx.stroke();
     }
   }
   clearGlow(ctx);
@@ -318,10 +448,21 @@ function drawSpark(ctx, spark, time) {
   clearGlow(ctx); ctx.restore();
 }
 
+// ===== Warden lantern and muzzle flare =====
 function drawWarden(ctx, warden, time) {
   if (!warden) return;
   const x = warden.x ?? 480;
   const y = warden.y ?? 646;
+  const lanternFlicker = 0.82 + 0.1 * Math.sin(time * 17.3) + 0.08 * Math.sin(time * 6.1 + 0.7);
+  ctx.save();
+  ctx.globalAlpha = 0.72 * lanternFlicker;
+  const linePool = ctx.createRadialGradient(x, RAIL_Y - 5, 3, x, RAIL_Y - 5, 126);
+  linePool.addColorStop(0, 'rgba(255,185,90,0.28)');
+  linePool.addColorStop(0.42, 'rgba(255,111,59,0.105)');
+  linePool.addColorStop(1, 'rgba(255,96,51,0)');
+  ctx.fillStyle = linePool;
+  ctx.beginPath(); ctx.ellipse(x, RAIL_Y - 4, 126, 18, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
   const invuln = (warden.invulnUntil || 0) > time;
   if (invuln && Math.floor(time * 14) % 2 === 0) return;
   const recoil = (warden.recoil || 0) * 10;
@@ -342,9 +483,9 @@ function drawWarden(ctx, warden, time) {
     ctx.strokeStyle = 'rgba(255,237,205,0.7)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(0, 0, 28 + Math.sin(time * 16) * 2, 28, 0, 0, Math.PI * 2); ctx.stroke();
   }
-  glow(ctx, C.hot, 23);
+  glow(ctx, C.hot, 25 + lanternFlicker * 9);
   const under = ctx.createRadialGradient(0, 7, 2, 0, 7, 36);
-  under.addColorStop(0, 'rgba(255,179,71,0.55)'); under.addColorStop(1, 'rgba(255,120,71,0)');
+  under.addColorStop(0, `rgba(255,179,71,${0.55 * lanternFlicker})`); under.addColorStop(1, 'rgba(255,120,71,0)');
   ctx.fillStyle = under; ctx.beginPath(); ctx.ellipse(0, 8, 38, 21, 0, 0, Math.PI * 2); ctx.fill();
   // Brass carriage and flared lantern body.
   clearGlow(ctx);
@@ -356,7 +497,7 @@ function drawWarden(ctx, warden, time) {
   ctx.beginPath(); ctx.moveTo(-15, 5); ctx.lineTo(-11, -9); ctx.quadraticCurveTo(0, -17, 11, -9); ctx.lineTo(15, 5); ctx.closePath(); ctx.fill();
   glow(ctx, C.ember, 11);
   ctx.fillStyle = '#FFE0A0';
-  ctx.beginPath(); ctx.ellipse(0, -5, 8, 10, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, -5, 8 + lanternFlicker, 10 + lanternFlicker * 1.5, 0, 0, Math.PI * 2); ctx.fill();
   clearGlow(ctx);
   // Cannon barrel points upward from the lantern.
   ctx.fillStyle = '#F3C777';
@@ -368,6 +509,12 @@ function drawWarden(ctx, warden, time) {
     ctx.save();
     ctx.globalAlpha = flash;
     glow(ctx, C.ember, 12);
+    const cone = ctx.createLinearGradient(0, -39, 0, -103);
+    cone.addColorStop(0, 'rgba(255,238,184,0.72)');
+    cone.addColorStop(0.36, 'rgba(255,171,80,0.32)');
+    cone.addColorStop(1, 'rgba(255,105,48,0)');
+    ctx.fillStyle = cone;
+    ctx.beginPath(); ctx.moveTo(-4, -39); ctx.lineTo(-24 * flash, -100 * flash); ctx.quadraticCurveTo(0, -91 * flash, 24 * flash, -100 * flash); ctx.lineTo(4, -39); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#FFF0C3';
     ctx.beginPath();
     ctx.moveTo(-4, -39);
@@ -408,7 +555,11 @@ function drawBolt(ctx, bolt) {
   const tailX = bolt.x - (bolt.vx || 0) / speed * length;
   const tailY = bolt.y - (bolt.vy || -speed) / speed * length;
   ctx.save();
-  ctx.strokeStyle = 'rgba(255,179,71,0.3)'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+  const trail = ctx.createLinearGradient(tailX, tailY, bolt.x, bolt.y);
+  trail.addColorStop(0, 'rgba(255,125,54,0)');
+  trail.addColorStop(0.55, 'rgba(255,166,69,0.36)');
+  trail.addColorStop(1, 'rgba(255,248,197,0.98)');
+  ctx.strokeStyle = trail; ctx.lineWidth = 7; ctx.lineCap = 'round';
   glow(ctx, C.ember, 15);
   ctx.beginPath(); ctx.moveTo(tailX, tailY); ctx.lineTo(bolt.x, bolt.y); ctx.stroke();
   ctx.strokeStyle = '#FFE6A8'; ctx.lineWidth = 2.5;
@@ -417,6 +568,8 @@ function drawBolt(ctx, bolt) {
   ctx.lineTo(bolt.x, bolt.y);
   ctx.stroke();
   ctx.fillStyle = '#FFF7DB'; ctx.beginPath(); ctx.arc(bolt.x, bolt.y, bolt.r || 2.2, 0, Math.PI * 2); ctx.fill();
+  glow(ctx, '#FFF5CF', 10);
+  ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc(bolt.x, bolt.y, Math.max(1.4, (bolt.r || 2.2) * 0.58), 0, Math.PI * 2); ctx.fill();
   clearGlow(ctx); ctx.restore();
 }
 
@@ -439,6 +592,13 @@ function drawSplitEffects(ctx, effects) {
     const life = Math.max(0, Math.min(1, effect.life / effect.maxLife));
     ctx.save();
     ctx.globalAlpha = life * 0.9;
+    const burst = ctx.createRadialGradient(effect.x, effect.y, 2, effect.x, effect.y, 34 + effect.distance * 0.2);
+    burst.addColorStop(0, 'rgba(255,247,208,0.78)');
+    burst.addColorStop(0.3, 'rgba(84,255,168,0.3)');
+    burst.addColorStop(1, 'rgba(53,208,127,0)');
+    ctx.fillStyle = burst;
+    ctx.beginPath(); ctx.arc(effect.x, effect.y, 34 + effect.distance * 0.2, 0, Math.PI * 2); ctx.fill();
+    glow(ctx, '#9DFFD0', 16);
     ctx.strokeStyle = '#FFE0A0';
     ctx.lineWidth = 2;
     for (const side of [-1, 1]) {
@@ -457,14 +617,41 @@ function drawSplitEffects(ctx, effects) {
   }
 }
 
+// ===== Draw-time score-popup spacing =====
 function drawParticles(ctx, particles) {
-  for (const p of particles || []) {
+  const active = particles || [];
+  const placedPopups = [];
+  const popupPositions = new Map();
+  ctx.save();
+  ctx.font = '900 14px Trebuchet MS, sans-serif';
+  for (const p of active) {
+    if (!p.text || p.life <= 0) continue;
+    const width = Math.max(p.popupWidth || 0, ctx.measureText(p.text).width);
+    let x = p.x;
+    let y = p.y;
+    const height = 20;
+    const overlaps = (candidateX, candidateY) => placedPopups.some((box) =>
+      Math.abs(candidateX - box.x) < (width + box.width) / 2 + 4 &&
+      Math.abs(candidateY - box.y) < (height + box.height) / 2 + 3);
+    for (let attempt = 0; attempt < 12 && overlaps(x, y); attempt += 1) {
+      const rise = 22 + Math.floor(attempt / 4) * 16;
+      if (attempt % 4 < 2) y -= rise;
+      else x += attempt % 4 === 2 ? -(width + 12) : width + 12;
+    }
+    x = Math.max(width / 2 + 4, Math.min(W - width / 2 - 4, x));
+    placedPopups.push({ x, y, width, height });
+    popupPositions.set(p, { x, y });
+  }
+  for (const p of active) {
     const life = p.maxLife ? Math.max(0, Math.min(1, p.life / p.maxLife)) : 1;
     ctx.save(); ctx.globalAlpha = life;
     if (p.text) {
-      ctx.font = '800 14px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
+      const box = popupPositions.get(p);
+      ctx.font = '900 14px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = p.color || C.cream; ctx.fillText(p.text, p.x, p.y);
+      glow(ctx, p.color || C.cream, 9);
+      ctx.fillStyle = p.color || C.cream; ctx.fillText(p.text, box?.x ?? p.x, box?.y ?? p.y);
+      clearGlow(ctx);
     } else if (p.trail) {
       ctx.strokeStyle = p.color || '#FF9A55'; ctx.lineWidth = Math.max(1, p.size || 1.5); ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.px, p.py); ctx.stroke();
@@ -476,6 +663,7 @@ function drawParticles(ctx, particles) {
     }
     ctx.restore();
   }
+  ctx.restore();
 }
 
 function drawLanternIcon(ctx, x, y, lit) {
@@ -488,6 +676,7 @@ function drawLanternIcon(ctx, x, y, lit) {
   clearGlow(ctx); ctx.restore();
 }
 
+// ===== Ember HUD =====
 function drawHud(ctx, world, ui) {
   ctx.save();
   ctx.textBaseline = 'middle';
@@ -501,11 +690,16 @@ function drawHud(ctx, world, ui) {
   ctx.fillText(`x ${lives}`, iconCount > 3 ? 29 + iconCount * 24 + 8 : 102, 52);
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = C.cream;
-  ctx.font = '800 30px Trebuchet MS, sans-serif';
+  const scoreGlow = ctx.createLinearGradient(0, 17, 0, 51);
+  scoreGlow.addColorStop(0, '#FFF4CE');
+  scoreGlow.addColorStop(1, C.ember);
+  glow(ctx, '#FF9A55', 18);
+  ctx.fillStyle = scoreGlow;
+  ctx.font = '900 36px Trebuchet MS, sans-serif';
   ctx.fillText(String(Math.max(0, world.score || 0)).padStart(6, '0'), W / 2, 34);
-  ctx.font = '700 10px Trebuchet MS, sans-serif';
-  ctx.fillStyle = 'rgba(246,237,216,0.48)';
+  clearGlow(ctx);
+  ctx.font = '800 10px Trebuchet MS, sans-serif';
+  ctx.fillStyle = 'rgba(255,220,165,0.78)';
   ctx.fillText('EMBER SCORE', W / 2, 57);
   const multiplier = world.multiplier || 1;
   const chainStep = multiplier >= CONFIG.COMBO_MAX
@@ -514,15 +708,31 @@ function drawHud(ctx, world, ui) {
   const pop = (world.combo === 9 || world.combo === 21) && world.comboTimer > 3.82
     ? 1.2 + 0.2 * Math.sin((4 - world.comboTimer) * 38)
     : 1;
-  ctx.save(); ctx.translate(W / 2, 76); ctx.scale(pop, pop);
-  ctx.font = '800 13px Trebuchet MS, sans-serif'; ctx.fillStyle = C.ember;
-  ctx.fillText(`×${multiplier} · CHAIN ${chainStep}/${CONFIG.COMBO_KILLS_PER_MULTIPLIER}`, 0, 0);
+  ctx.save(); ctx.translate(W / 2, 75); ctx.scale(pop, pop);
+  glow(ctx, '#FF7847', 13);
+  const pill = ctx.createLinearGradient(0, -11, 0, 11);
+  pill.addColorStop(0, '#FFCF71'); pill.addColorStop(0.48, '#FF8D42'); pill.addColorStop(1, '#D94436');
+  roundedRect(ctx, -104, -11, 64, 22, 11);
+  ctx.fillStyle = pill; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,239,184,0.85)'; ctx.lineWidth = 1; ctx.stroke();
+  clearGlow(ctx);
+  // Small flame mark keeps the active multiplier easy to recognize at a glance.
+  ctx.save(); ctx.translate(-95, 0);
+  ctx.fillStyle = '#FFF0BC';
+  ctx.beginPath(); ctx.moveTo(0, 8); ctx.quadraticCurveTo(-7, 3, -2, -5);
+  ctx.quadraticCurveTo(-2, -1, 2, -9); ctx.quadraticCurveTo(8, 0, 5, 5);
+  ctx.quadraticCurveTo(3, 9, 0, 8); ctx.fill();
+  ctx.restore();
+  ctx.textAlign = 'left'; ctx.font = '900 14px Trebuchet MS, sans-serif'; ctx.fillStyle = '#FFF8E5';
+  ctx.fillText(`×${multiplier}`, -83, 0);
+  ctx.textAlign = 'left'; ctx.font = '800 12px Trebuchet MS, sans-serif';
+  ctx.fillStyle = '#FFE0A0'; ctx.fillText(`CHAIN ${chainStep}/${CONFIG.COMBO_KILLS_PER_MULTIPLIER}`, -32, 0);
   ctx.restore();
   const chainTime = Math.max(0, Math.min(1, (world.comboTimer || 0) / CONFIG.COMBO_WINDOW_SECONDS));
-  ctx.fillStyle = 'rgba(255,179,71,0.18)'; ctx.fillRect(W / 2 - 32, 87, 64, 2);
+  ctx.fillStyle = 'rgba(255,179,71,0.2)'; ctx.fillRect(W / 2 - 32, 87, 64, 2);
   ctx.fillStyle = C.ember; ctx.fillRect(W / 2 - 32, 87, 64 * chainTime, 2);
   const heat = Math.max(0, Math.min(1, (world.dangerStreak || 0) / CONFIG.OVERHEAT_KILLS));
-  ctx.fillStyle = 'rgba(255,120,71,0.16)'; ctx.fillRect(W / 2 + 76, 84, 25, 5);
+  ctx.fillStyle = 'rgba(255,120,71,0.18)'; ctx.fillRect(W / 2 + 76, 84, 25, 5);
   ctx.fillStyle = heat >= 1 ? '#FF674B' : '#FFB36E'; ctx.fillRect(W / 2 + 76, 84, 25 * heat, 5);
   ctx.textAlign = 'left'; ctx.font = '700 8px Trebuchet MS, sans-serif'; ctx.fillStyle = heat >= 1 ? '#FF9A7D' : 'rgba(246,237,216,0.5)';
   ctx.fillText('HEAT', W / 2 + 76, 98);
@@ -532,8 +742,10 @@ function drawHud(ctx, world, ui) {
   }
 
   ctx.textAlign = 'right'; ctx.fillStyle = C.ember;
-  ctx.font = '800 18px Trebuchet MS, sans-serif';
+  glow(ctx, C.hot, 11);
+  ctx.font = '900 22px Trebuchet MS, sans-serif';
   ctx.fillText(`WAVE ${String(world.wave || 1).padStart(2, '0')}`, W - 23, 34);
+  clearGlow(ctx);
   ctx.font = '700 10px Trebuchet MS, sans-serif'; ctx.fillStyle = 'rgba(246,237,216,0.54)';
   ctx.fillText('HOLD THE LINE', W - 24, 56);
   if (world.tripleUntil > world.time) {
@@ -698,11 +910,30 @@ function drawUpgradeScreen(ctx, world) {
   }
 }
 
+// ===== Game-over ember fall and red vignette =====
 function drawGameOver(ctx, world, ui) {
+  const time = ui.time || 0;
   ctx.fillStyle = 'rgba(7,10,26,0.82)'; ctx.fillRect(0, 0, W, H);
   const ember = ctx.createRadialGradient(W / 2, 345, 8, W / 2, 345, 360);
   ember.addColorStop(0, 'rgba(255,78,70,0.17)'); ember.addColorStop(1, 'rgba(7,10,26,0)');
   ctx.fillStyle = ember; ctx.fillRect(0, 80, W, 570);
+  for (let i = 0; i < 62; i += 1) {
+    const cycle = 4.2 + (i % 6) * 0.48;
+    const progress = ((time / cycle + i * 0.193) % 1 + 1) % 1;
+    const x = (i * 223 + Math.sin(time * 0.7 + i * 1.9) * 17 + W) % W;
+    const y = 94 + progress * 568;
+    const alpha = Math.sin(progress * Math.PI) * (0.2 + (i % 4) * 0.07);
+    ctx.save(); ctx.globalAlpha = alpha;
+    glow(ctx, i % 5 === 0 ? '#FF593D' : C.ember, 10);
+    ctx.fillStyle = i % 5 === 0 ? '#FF7651' : '#FFD07B';
+    ctx.beginPath(); ctx.ellipse(x, y, 1 + (i % 3) * 0.3, 3 + (i % 4) * 0.5, 0.18, 0, Math.PI * 2); ctx.fill();
+    clearGlow(ctx); ctx.restore();
+  }
+  const vignette = ctx.createRadialGradient(W / 2, 360, 175, W / 2, 360, 620);
+  vignette.addColorStop(0, 'rgba(45,8,16,0)');
+  vignette.addColorStop(0.62, 'rgba(58,8,18,0.14)');
+  vignette.addColorStop(1, 'rgba(18,2,10,0.76)');
+  ctx.fillStyle = vignette; ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = C.hot; ctx.font = '800 13px Trebuchet MS, sans-serif'; ctx.letterSpacing = '0.26em';
   ctx.fillText('LAST LIGHT EXTINGUISHED', W / 2, 233); ctx.letterSpacing = '0px';
@@ -714,9 +945,33 @@ function drawGameOver(ctx, world, ui) {
   ctx.fillText(`WAVE ${world.wave || 1} REACHED     ·     BEST ${String(ui.best || 0).padStart(6, '0')}`, W / 2, 437);
   ctx.fillStyle = 'rgba(255,179,71,0.8)'; ctx.font = '700 12px Trebuchet MS, sans-serif';
   ctx.fillText(`${world.stats?.kills || 0} MOTHS DOWN · ${world.stats?.breaches || 0} BREACHES`, W / 2, 471);
-  const pulse = 0.7 + 0.3 * Math.sin((ui.time || 0) * 3.2);
+  const pulse = 0.7 + 0.3 * Math.sin(time * 3.2);
   ctx.globalAlpha = pulse; ctx.fillStyle = C.cream; ctx.font = '800 16px Trebuchet MS, sans-serif';
   ctx.fillText('PRESS R — ANOTHER WATCH', W / 2, 515); ctx.globalAlpha = 1;
+}
+
+// ===== State-derived screen shake =====
+function shakeScene(ctx, world, time) {
+  let strength = Math.min(5.5, Math.max(0, world.shake || 0));
+  for (const flash of world.killFlashes || []) {
+    const life = flash.maxLife ? Math.max(0, Math.min(1, flash.life / flash.maxLife)) : 0;
+    strength = Math.max(strength, life * 1.8);
+  }
+  const invulnRemaining = Math.max(0, (world.warden?.invulnUntil || 0) - time);
+  if (invulnRemaining > 0) {
+    const elapsed = 2 - Math.min(2, invulnRemaining);
+    strength = Math.max(strength, 8 * Math.max(0, 1 - elapsed / 0.55));
+  }
+  if (strength <= 0) return;
+  const tick = Math.floor(time * 120);
+  const offset = (salt) => {
+    let value = (tick ^ salt) >>> 0;
+    value = Math.imul(value ^ (value >>> 16), 0x45d9f3b) >>> 0;
+    value = Math.imul(value ^ (value >>> 16), 0x45d9f3b) >>> 0;
+    value = (value ^ (value >>> 16)) >>> 0;
+    return (value / 0x7fffffff - 1) * strength;
+  };
+  ctx.translate(offset(0x72A31), offset(0x9B127) * 0.68);
 }
 
 // Creates a stateful renderer with deterministic hitstop frame caching.
@@ -734,16 +989,7 @@ export function createRenderer(ctx) {
     ctx.save();
     ctx.clearRect(0, 0, W, H);
     ctx.save();
-    if ((world.shake || 0) > 0 && ui.screen !== 'title') {
-      // Random-looking offsets remain reproducible at a frozen simulation tick.
-      const strength = Math.min(12, world.shake);
-      const tick = Math.floor(time * 60);
-      const jitter = (salt) => {
-        const value = Math.sin(tick * 127.1 + salt) * 43758.5453;
-        return (value - Math.floor(value)) * 2 - 1;
-      };
-      ctx.translate(jitter(31.7) * strength, jitter(83.1) * strength * 0.65);
-    }
+    if (ui.screen !== 'title') shakeScene(ctx, world, time);
     drawBackground(ctx, time);
     drawDangerZone(ctx, time);
     drawRail(ctx, time);
@@ -753,11 +999,34 @@ export function createRenderer(ctx) {
     drawWarden(ctx, world.warden, time);
     for (const bolt of world.bolts || []) drawBolt(ctx, bolt);
     drawHitRings(ctx, world.hitRings);
+    // ===== Kill-flash ember rings and deterministic spark streaks =====
     for (const flash of world.killFlashes || []) {
-      ctx.save(); ctx.globalAlpha = Math.max(0, flash.life / flash.maxLife) * 0.28;
-      const glow = ctx.createRadialGradient(flash.x, flash.y, 1, flash.x, flash.y, 42);
-      glow.addColorStop(0, '#FFF4CE'); glow.addColorStop(1, flash.color || C.ember);
-      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(flash.x, flash.y, 42, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      const life = flash.maxLife ? Math.max(0, Math.min(1, flash.life / flash.maxLife)) : 0;
+      const progress = 1 - life;
+      const radius = 6 + progress * 44;
+      let hash = (Math.imul(Math.round(flash.x * 16), 73856093) ^ Math.imul(Math.round(flash.y * 16), 19349663)) >>> 0;
+      hash ^= hash >>> 16; hash = Math.imul(hash, 0x45d9f3b) >>> 0; hash ^= hash >>> 16;
+      const offset = hash / 0x100000000 * Math.PI * 2;
+      ctx.save(); ctx.globalAlpha = life * 0.72;
+      const burst = ctx.createRadialGradient(flash.x, flash.y, 1, flash.x, flash.y, radius + 12);
+      burst.addColorStop(0, 'rgba(255,247,210,0.56)');
+      burst.addColorStop(0.4, `${flash.color || C.ember}88`);
+      burst.addColorStop(1, 'rgba(255,120,55,0)');
+      ctx.fillStyle = burst; ctx.beginPath(); ctx.arc(flash.x, flash.y, radius + 12, 0, Math.PI * 2); ctx.fill();
+      glow(ctx, flash.color || C.ember, 12);
+      ctx.strokeStyle = '#FFE6AA'; ctx.lineWidth = 2.2 * life;
+      ctx.beginPath(); ctx.arc(flash.x, flash.y, radius, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = flash.color || C.ember; ctx.lineWidth = 1.1 * life;
+      for (let i = 0; i < 12; i += 1) {
+        const angle = offset + i * Math.PI / 6;
+        const inner = radius + 2;
+        const outer = inner + 4 + ((hash >>> (i % 16)) & 7) + progress * 8;
+        ctx.beginPath();
+        ctx.moveTo(flash.x + Math.cos(angle) * inner, flash.y + Math.sin(angle) * inner);
+        ctx.lineTo(flash.x + Math.cos(angle) * outer, flash.y + Math.sin(angle) * outer);
+        ctx.stroke();
+      }
+      clearGlow(ctx); ctx.restore();
     }
     drawSplitEffects(ctx, world.splitEffects);
     drawParticles(ctx, world.particles);
