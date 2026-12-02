@@ -1,25 +1,15 @@
+// Owns deterministic combat, scoring, wave summaries, and run upgrades.
 import { wavePlan, waveCount } from './waves.js';
 import { createRng } from './rng.js';
+import { CONFIG } from './config.js';
 
-const WIDTH = 960;
-const HEIGHT = 720;
-const WARDEN_Y = 646;
-const RAIL_Y = 664;
-const EMBER_Y = 676;
-const RED_ZONE_Y = EMBER_Y - 180;
-const FIRE_INTERVAL = 1 / 7;
-const DANGER_SCORE_MULTIPLIER = 2;
-const CHAIN_KILLS_PER_MULTIPLIER = 3;
-const CHAIN_WINDOW = 4;
-const MAX_MULTIPLIER = 8;
+const { WIDTH, HEIGHT, WARDEN_Y, RAIL_Y, EMBER_Y } = CONFIG;
+const RED_ZONE_Y = EMBER_Y - CONFIG.RED_ZONE_HEIGHT;
+const FIRE_INTERVAL = CONFIG.FIRE_INTERVAL;
 const KILL_SHAKE_CAP = 5;
-const TYPE_DATA = {
-  drifter: { hp: 1, points: 50, radius: 17, speed: 48, color: '#FF4D8D' },
-  diver: { hp: 1, points: 80, radius: 15, speed: 30, color: '#39D0D8' },
-  splitter: { hp: 3, points: 120, radius: 25, speed: 26, color: '#35D07F' },
-  mite: { hp: 1, points: 30, radius: 8, speed: 155, color: '#FF4D8D' },
-  bulwark: { hp: 6, points: 200, radius: 27, speed: 17, color: '#C7B9D8' },
-};
+const TYPE_DATA = Object.fromEntries(Object.entries(CONFIG.ENEMIES).map(([type, data]) => [type, {
+  hp: data.hp, points: data.score, radius: data.radius, speed: data.speed, color: data.color,
+}]));
 
 function normalizeType(type) {
   const lower = String(type || 'drifter').toLowerCase();
@@ -35,10 +25,12 @@ function moveToward(value, target, amount) {
   return value + Math.sign(target - value) * amount;
 }
 
+// Creates a complete run with independently seeded cosmetic and upgrade randomness.
 export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
   if (!rng || typeof rng.next !== 'function') throw new TypeError('createWorld requires a seeded rng');
   const effectsRng = cosmeticRng || rng.fork?.('cosmetic') || createRng(0xC05E71C);
   if (typeof effectsRng.next !== 'function') throw new TypeError('cosmeticRng must provide next()');
+  const upgradeRng = rng.fork?.('upgrades') || createRng(0xA61D3);
 
   const world = {
     score: 0,
@@ -50,6 +42,10 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     dangerStreak: 0,
     overheatUntil: 0,
     overdriveUntil: 0,
+    novaReadyAt: 0,
+    upgrades: { twinLanterns: 0, quickWick: 0, wideBeam: false, nova: false },
+    upgradeChoices: null,
+    lastUpgrade: null,
     splitterHitstopUntil: 0,
     time: 0,
     moths: [],
@@ -71,15 +67,19 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     waveClearTimer: 0,
     waveCleared: false,
     waveTransition: false,
-    stats: { kills: 0, breaches: 0, shotsFired: 0 },
+    stats: { kills: 0, breaches: 0, shotsFired: 0, shotsHit: 0 },
+    waveStats: { shotsFired: 0, shotsHit: 0, kills: 0, maxCombo: 0 },
+    waveSummary: null,
   };
 
   let plan = { spawns: [], interval: 1, speedScale: 1 };
   let spawnIndex = 0;
   let nextShotAt = 0;
+  let volleyId = 0;
   let entityId = 1;
   let lastMouseX = WIDTH / 2;
   let overSoundPlayed = false;
+  let hitVolleys = new Set();
 
   function sound(audio, name) {
     if (audio && typeof audio[name] === 'function') audio[name]();
@@ -94,7 +94,25 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
   }
 
   function updateMultiplier() {
-    world.multiplier = Math.min(MAX_MULTIPLIER, 1 + Math.floor(world.combo / CHAIN_KILLS_PER_MULTIPLIER));
+    world.multiplier = Math.min(CONFIG.COMBO_MAX, 1 + Math.floor(world.combo / CONFIG.COMBO_KILLS_PER_MULTIPLIER));
+  }
+
+  function eligibleUpgrades() {
+    const pool = ['nova'];
+    if (world.upgrades.twinLanterns < CONFIG.TWIN_LANTERN_MAX_STREAMS - 1) pool.push('twinLanterns');
+    if (world.upgrades.quickWick < CONFIG.QUICK_WICK_MAX_RATE_BONUS / CONFIG.QUICK_WICK_RATE_PER_LEVEL) pool.push('quickWick');
+    if (!world.upgrades.wideBeam) pool.push('wideBeam');
+    if (world.lives < CONFIG.MAX_LIVES) pool.push('spareLantern');
+    return pool;
+  }
+
+  function rollUpgradeChoices() {
+    const pool = eligibleUpgrades();
+    for (let index = pool.length - 1; index > 0; index -= 1) {
+      const other = upgradeRng.int(0, index);
+      [pool[index], pool[other]] = [pool[other], pool[index]];
+    }
+    return pool.slice(0, 3);
   }
 
   function burst(x, y, color, count = 12, size = 4, speed = 130) {
@@ -193,6 +211,9 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     }
     spawnIndex = 0;
     world.waveElapsed = 0;
+    world.waveStats = { shotsFired: 0, shotsHit: 0, kills: 0, maxCombo: world.combo };
+    world.waveSummary = null;
+    hitVolleys = new Set();
     world.waveClearTimer = 0;
     world.waveCleared = false;
     world.waveTransition = true;
@@ -207,7 +228,12 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     // a life so that a crossing can never be hidden by the Warden's shield.
     if (reason !== 'line' && world.time < world.warden.invulnUntil) return false;
     world.lives = Math.max(0, world.lives - 1);
-    if (reason === 'line') world.dangerStreak = 0;
+    if (reason === 'line') {
+      if (CONFIG.OVERHEAT_CLEAR_ON_BREACH) world.dangerStreak = 0;
+      world.combo = 0;
+      world.comboTimer = 0;
+      updateMultiplier();
+    }
     world.warden.invulnUntil = world.time + 2;
     world.breachFlash = 0.5;
     world.shake = Math.max(world.shake, 10);
@@ -231,15 +257,34 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
   function fireBolts(audio, events) {
     const triple = world.time < world.tripleUntil;
     const offsets = triple ? [-15, 0, 15] : [0];
+    if (world.upgrades.twinLanterns > 0) {
+      if (!triple && world.upgrades.twinLanterns === 1) offsets.splice(0, offsets.length, -9, 9);
+      else if (!triple && world.upgrades.twinLanterns >= 2) offsets.splice(0, offsets.length, -16, 0, 16);
+      else {
+        const sideStreams = world.upgrades.twinLanterns === 1 ? [25] : [-25, 25];
+        offsets.push(...sideStreams);
+        offsets.sort((a, b) => a - b);
+      }
+    }
+    const shotVolley = volleyId++;
     for (const offset of offsets) {
       const x = clamp(world.warden.x + offset, 8, WIDTH - 8);
-      const angle = Math.sign(offset) * 0.09;
-      world.bolts.push({ x, y: WARDEN_Y - 19, px: x, py: WARDEN_Y - 19, vx: Math.sin(angle) * 820, vy: -Math.cos(angle) * 820, r: 4 });
+      const angle = triple && [-15, 0, 15].includes(offset) ? Math.sign(offset) * 0.09 : 0;
+      world.bolts.push({
+        x, y: WARDEN_Y - 19, px: x, py: WARDEN_Y - 19,
+        vx: Math.sin(angle) * 820, vy: -Math.cos(angle) * 820,
+        r: world.upgrades.wideBeam ? 7 : 4,
+        piercesRemaining: world.upgrades.wideBeam ? 1 : 0,
+        volleyId: shotVolley,
+        firedWave: world.wave,
+      });
     }
     world.warden.recoil = 0.18;
     world.warden.muzzleFlash = 0.085;
     world.stats.shotsFired += 1;
-    nextShotAt = world.time + FIRE_INTERVAL / (world.overdriveUntil > world.time ? 2 : 1);
+    world.waveStats.shotsFired += 1;
+    const rate = 1 + world.upgrades.quickWick * CONFIG.QUICK_WICK_RATE_PER_LEVEL;
+    nextShotAt = world.time + FIRE_INTERVAL / (rate * (world.overdriveUntil > world.time ? 2 : 1));
     sound(audio, 'shoot');
     emit(events, 'shot', { x: world.warden.x, triple });
   }
@@ -249,22 +294,24 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     if (index < 0) return;
     world.moths.splice(index, 1);
     world.stats.kills += 1;
+    world.waveStats.kills += 1;
     const redZone = moth.y >= RED_ZONE_Y;
     if (redZone) {
       world.dangerStreak += 1;
       world.combo += 1;
-      world.comboTimer = CHAIN_WINDOW;
+      world.comboTimer = CONFIG.COMBO_WINDOW_SECONDS;
+      world.waveStats.maxCombo = Math.max(world.waveStats.maxCombo, world.combo);
       updateMultiplier();
-      if (world.dangerStreak === 3 && world.overheatUntil <= world.time) {
-        world.overheatUntil = world.time + 1.5;
+      if (world.dangerStreak === CONFIG.OVERHEAT_KILLS && world.overheatUntil <= world.time) {
+        world.overheatUntil = world.time + CONFIG.OVERHEAT_SECONDS;
         world.warden.overheatUntil = world.overheatUntil;
         sound(audio, 'overheat');
       }
     } else {
-      world.dangerStreak = 0;
+      if (CONFIG.OVERHEAT_CLEAR_ON_NORMAL_KILL) world.dangerStreak = 0;
     }
     const base = TYPE_DATA[moth.type].points;
-    const points = Math.round(base * (redZone ? DANGER_SCORE_MULTIPLIER : 1) * world.multiplier);
+    const points = Math.round(base * (redZone ? CONFIG.DANGER_MULT : 1) * world.multiplier);
     world.score += points;
     if (moth.type === 'bulwark') {
       burst(moth.x, moth.y, '#E4DFFF', 10, 5.5, 220);
@@ -406,7 +453,8 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
 
     const mouse = input.mouse || { x: world.warden.x, y: 0, down: false };
     const mouseX = Number.isFinite(mouse.x) ? mouse.x : world.warden.x;
-    const mouseSteered = Boolean(input.autopilot || input.mouseMoved || Math.abs(mouseX - lastMouseX) > 0.01);
+    const mouseSteered = Boolean(input.autopilot || (input.mouseSteering === true) ||
+      (input.mouseSteering === undefined && (input.mouseMoved || Math.abs(mouseX - lastMouseX) > 0.01)));
     lastMouseX = mouseX;
     if (mouseSteered) {
       world.warden.x = moveToward(world.warden.x, clamp(mouseX, 30, 930), 520 * step);
@@ -444,6 +492,7 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     }
 
     const keys = input.keys || new Set();
+    if (input.pressed?.has?.('KeyE')) world.activateNova(audio, events);
     const firing = Boolean(input.fire || keys.has?.('Space') || mouse.down);
     if (firing && world.overheatUntil <= world.time && world.time + 1e-9 >= nextShotAt) fireBolts(audio, events);
 
@@ -466,10 +515,17 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
         const dy = bolt.y - moth.y;
         const radius = moth.r + bolt.r;
         if (dx * dx + dy * dy <= radius * radius) {
-          world.bolts.splice(boltIndex, 1);
+          if (bolt.firedWave === world.wave && !hitVolleys.has(bolt.volleyId)) {
+            hitVolleys.add(bolt.volleyId);
+            world.stats.shotsHit += 1;
+            world.waveStats.shotsHit += 1;
+          }
+          const canPierce = bolt.piercesRemaining > 0;
+          if (canPierce) bolt.piercesRemaining -= 1;
+          else world.bolts.splice(boltIndex, 1);
           hitMoth(moth, audio, events);
           struck = true;
-          break;
+          if (!canPierce) break;
         }
       }
       if (struck) continue;
@@ -519,9 +575,25 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
 
     if (activeStep > 0 && !world.waveCleared && spawnIndex >= plan.spawns.length && world.moths.length === 0) {
       world.waveCleared = true;
-      world.waveClearTimer = 2;
+      world.waveClearTimer = CONFIG.WAVE_SUMMARY_SECONDS;
+      const accuracy = world.waveStats.shotsFired
+        ? world.waveStats.shotsHit / world.waveStats.shotsFired
+        : 0;
+      const baseBonus = 100 * world.wave;
+      const accuracyBonus = accuracy >= 0.8 ? Math.round((baseBonus * 0.5) / 10) * 10 : 0;
+      const bonus = baseBonus + accuracyBonus;
+      world.score += bonus;
+      world.waveSummary = {
+        wave: world.wave,
+        bonus,
+        accuracy: Math.round(accuracy * 100),
+        maxCombo: world.waveStats.maxCombo,
+        score: world.score,
+        timer: CONFIG.WAVE_SUMMARY_SECONDS,
+      };
       world.message = 'SWARM CLEARED';
-      world.messageTimer = 2;
+      world.messageTimer = CONFIG.WAVE_SUMMARY_SECONDS;
+      if (CONFIG.UPGRADE_WAVES.includes(world.wave)) world.upgradeChoices = rollUpgradeChoices();
       emit(events, 'waveClear', { wave: world.wave });
     } else if (world.waveCleared && !world.gameOver) {
       world.waveClearTimer = Math.max(0, world.waveClearTimer - step);
@@ -573,6 +645,42 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
       keys: new Set(),
       fire: shouldFire,
     };
+  };
+
+  // Adds a moth using the same constructor as seeded wave spawns.
+  world.addMoth = addMoth;
+
+  // Applies the chosen card and closes the choice screen.
+  world.chooseUpgrade = function chooseUpgrade(index) {
+    if (!Array.isArray(world.upgradeChoices)) return false;
+    const choice = world.upgradeChoices[index];
+    if (!choice) return false;
+    if (choice === 'twinLanterns') world.upgrades.twinLanterns = Math.min(CONFIG.TWIN_LANTERN_MAX_STREAMS - 1, world.upgrades.twinLanterns + 1);
+    else if (choice === 'quickWick') world.upgrades.quickWick = Math.min(CONFIG.QUICK_WICK_MAX_RATE_BONUS / CONFIG.QUICK_WICK_RATE_PER_LEVEL, world.upgrades.quickWick + 1);
+    else if (choice === 'wideBeam') world.upgrades.wideBeam = true;
+    else if (choice === 'spareLantern') world.lives = Math.min(CONFIG.MAX_LIVES, world.lives + 1);
+    else if (choice === 'nova') {
+      world.upgrades.nova = true;
+      world.novaReadyAt = world.time;
+    }
+    world.lastUpgrade = choice;
+    world.upgradeChoices = null;
+    emit(currentEvents, 'upgrade', { upgrade: choice });
+    return true;
+  };
+
+  // Clears moths in the bottom fifth of the field when the Nova ability is ready.
+  world.activateNova = function activateNova(audio, events) {
+    if (!world.upgrades.nova || world.time < world.novaReadyAt) return false;
+    world.novaReadyAt = world.time + CONFIG.NOVA_COOLDOWN_SECONDS;
+    let target = world.moths.find((moth) => moth.y >= HEIGHT * 0.8);
+    while (target) {
+      killMoth(target, audio, events);
+      target = world.moths.find((moth) => moth.y >= HEIGHT * 0.8);
+    }
+    emit(events, 'nova', { readyAt: world.novaReadyAt });
+    sound(audio, 'spark');
+    return true;
   };
 
   // Useful to scripted demos that need a visible loss without fabricating internal state.

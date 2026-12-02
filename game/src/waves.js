@@ -1,15 +1,18 @@
 // Wave composition is separate from the world so a seed can replay a watch.
+import { CONFIG } from './config.js';
 const normaliseWave = (n) => Math.max(1, Math.floor(Number(n) || 1));
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
+// Returns the authored enemy count for one endlessly escalating wave.
 export function waveCount(n) {
-  return Math.min(64, Math.round(8 * Math.pow(1.12, Math.min(60, normaliseWave(n) - 1))));
+  return Math.min(CONFIG.WAVE_ENEMY_COUNT_CAP, Math.round(8 * Math.pow(1.12, Math.min(CONFIG.WAVE_ESCALATION_CAP, normaliseWave(n) - 1))));
 }
 
+// Builds the seeded spawn schedule for one endless wave.
 export function wavePlan(n, rng) {
   const wave = normaliseWave(n);
   const count = waveCount(wave);
-  const speedScale = Math.min(2.8, Math.pow(1.12, wave - 1));
+  const speedScale = Math.min(CONFIG.WAVE_SPEED_SCALE_CAP, Math.pow(1.12, wave - 1));
   const interval = Math.max(0.27, 0.82 / Math.pow(1.055, wave - 1));
   const divers = wave >= 2 ? Math.max(2, Math.floor(count * Math.min(0.32, 0.2 + wave * 0.009))) : 0;
   const splitters = wave >= 3 ? Math.max(1, Math.floor(count * Math.min(0.2, 0.08 + wave * 0.01))) : 0;

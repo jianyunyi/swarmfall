@@ -1,8 +1,12 @@
+// Provides synthesized game sounds and a suspendable ember ambience bed.
 let activeAudio = null;
 
+// Starts the active audio bed after a user gesture.
 export function bedStart() { activeAudio?.bedStart(); }
+// Stops the active audio bed when play pauses or ends.
 export function bedStop() { activeAudio?.bedStop(); }
 
+// Creates the sound effects and audio lifecycle controls for one page.
 export function createAudio() {
   let context = null;
   let master = null;
@@ -32,6 +36,10 @@ export function createAudio() {
   function setMuted(value) {
     muted = Boolean(value);
     if (master && context) master.gain.setTargetAtTime(muted ? 0 : 0.5, context.currentTime, 0.015);
+  }
+
+  function suspend() {
+    if (context?.state === 'running') context.suspend().catch(() => {});
   }
 
   function isMuted() {
@@ -160,7 +168,7 @@ export function createAudio() {
   }
   function ui() { if (!context) return; tone('square', 660, 660, 0.06, 0.08); }
 
-  const audio = { unlock, setMuted, isMuted, bedStart, bedStop, shoot, hit, boom, lightKill, armorCrack, breach, spark, overheat, wave, over, ui };
+  const audio = { unlock, suspend, setMuted, isMuted, bedStart, bedStop, shoot, hit, boom, lightKill, armorCrack, breach, spark, overheat, wave, over, ui };
   activeAudio = audio;
   return audio;
 }

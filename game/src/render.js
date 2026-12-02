@@ -1,8 +1,11 @@
-const W = 960;
-const H = 720;
-const RAIL_Y = 664;
-const EMBER_Y = 676;
-const RED_TOP = 496;
+// Draws the complete arcade scene and every canvas-based screen.
+import { CONFIG } from './config.js';
+
+const W = CONFIG.WIDTH;
+const H = CONFIG.HEIGHT;
+const RAIL_Y = CONFIG.RAIL_Y;
+const EMBER_Y = CONFIG.EMBER_Y;
+const RED_TOP = EMBER_Y - CONFIG.RED_ZONE_HEIGHT;
 const C = {
   night: '#0B1026', horizon: '#141B3D', ember: '#FFB347', hot: '#FF7847',
   moth: '#FF4D8D', diver: '#39D0D8', splitter: '#35D07F', bulwark: '#C7B9D8', cream: '#F6EDD8',
@@ -126,7 +129,7 @@ function drawDangerZone(ctx, time) {
   ctx.letterSpacing = '0.18em';
   ctx.textAlign = 'left';
   ctx.fillStyle = 'rgba(255,179,71,0.72)';
-  ctx.fillText('DANGER ZONE · KILLS ×2', 20, RED_TOP + 18);
+  ctx.fillText(`DANGER ZONE · KILLS ×${CONFIG.DANGER_MULT}`, 20, RED_TOP + 18);
   ctx.fillStyle = 'rgba(255,120,71,0.78)';
   ctx.fillText('LETHAL EMBER LINE', 20, EMBER_Y + 18);
   ctx.letterSpacing = '0px';
@@ -492,9 +495,10 @@ function drawHud(ctx, world, ui) {
   ctx.textAlign = 'left'; ctx.fillStyle = C.cream;
   ctx.fillText('WARDEN', 22, 25);
   const lives = Math.max(0, world.lives ?? 3);
-  for (let i = 0; i < 3; i += 1) drawLanternIcon(ctx, 29 + i * 24, 52, i < lives);
+  const iconCount = Math.max(3, Math.min(CONFIG.MAX_LIVES, lives));
+  for (let i = 0; i < iconCount; i += 1) drawLanternIcon(ctx, 29 + i * 24, 52, i < lives);
   ctx.font = '700 11px Trebuchet MS, sans-serif'; ctx.fillStyle = 'rgba(246,237,216,0.66)';
-  ctx.fillText(`x ${lives}`, 102, 52);
+  ctx.fillText(`x ${lives}`, iconCount > 3 ? 29 + iconCount * 24 + 8 : 102, 52);
 
   ctx.textAlign = 'center';
   ctx.fillStyle = C.cream;
@@ -504,18 +508,20 @@ function drawHud(ctx, world, ui) {
   ctx.fillStyle = 'rgba(246,237,216,0.48)';
   ctx.fillText('EMBER SCORE', W / 2, 57);
   const multiplier = world.multiplier || 1;
-  const chainStep = multiplier >= 8 ? 3 : Math.max(0, (world.combo || 0) % 3);
+  const chainStep = multiplier >= CONFIG.COMBO_MAX
+    ? CONFIG.COMBO_KILLS_PER_MULTIPLIER
+    : Math.max(0, (world.combo || 0) % CONFIG.COMBO_KILLS_PER_MULTIPLIER);
   const pop = (world.combo === 9 || world.combo === 21) && world.comboTimer > 3.82
     ? 1.2 + 0.2 * Math.sin((4 - world.comboTimer) * 38)
     : 1;
   ctx.save(); ctx.translate(W / 2, 76); ctx.scale(pop, pop);
   ctx.font = '800 13px Trebuchet MS, sans-serif'; ctx.fillStyle = C.ember;
-  ctx.fillText(`×${multiplier} · CHAIN ${chainStep}/3`, 0, 0);
+  ctx.fillText(`×${multiplier} · CHAIN ${chainStep}/${CONFIG.COMBO_KILLS_PER_MULTIPLIER}`, 0, 0);
   ctx.restore();
-  const chainTime = Math.max(0, Math.min(1, (world.comboTimer || 0) / 4));
+  const chainTime = Math.max(0, Math.min(1, (world.comboTimer || 0) / CONFIG.COMBO_WINDOW_SECONDS));
   ctx.fillStyle = 'rgba(255,179,71,0.18)'; ctx.fillRect(W / 2 - 32, 87, 64, 2);
   ctx.fillStyle = C.ember; ctx.fillRect(W / 2 - 32, 87, 64 * chainTime, 2);
-  const heat = Math.max(0, Math.min(1, (world.dangerStreak || 0) / 3));
+  const heat = Math.max(0, Math.min(1, (world.dangerStreak || 0) / CONFIG.OVERHEAT_KILLS));
   ctx.fillStyle = 'rgba(255,120,71,0.16)'; ctx.fillRect(W / 2 + 76, 84, 25, 5);
   ctx.fillStyle = heat >= 1 ? '#FF674B' : '#FFB36E'; ctx.fillRect(W / 2 + 76, 84, 25 * heat, 5);
   ctx.textAlign = 'left'; ctx.font = '700 8px Trebuchet MS, sans-serif'; ctx.fillStyle = heat >= 1 ? '#FF9A7D' : 'rgba(246,237,216,0.5)';
@@ -536,6 +542,15 @@ function drawHud(ctx, world, ui) {
     ctx.fillText('✦ SPARK TRIPLE SHOT', W / 2, 119);
     ctx.fillStyle = 'rgba(255,179,71,0.22)'; ctx.fillRect(W / 2 - 46, 128, 92, 2);
     ctx.fillStyle = C.ember; ctx.fillRect(W / 2 - 46, 128, 92 * remain, 2);
+  }
+  if (world.upgrades?.nova) {
+    const ready = world.novaReadyAt <= world.time;
+    const remain = ready ? 1 : Math.max(0, Math.min(1, (world.novaReadyAt - world.time) / CONFIG.NOVA_COOLDOWN_SECONDS));
+    ctx.textAlign = 'right'; ctx.font = '800 10px Trebuchet MS, sans-serif';
+    ctx.fillStyle = ready ? C.ember : 'rgba(246,237,216,0.62)';
+    ctx.fillText(ready ? 'E · NOVA READY' : `E · NOVA ${(world.novaReadyAt - world.time).toFixed(1)}s`, W - 24, 77);
+    ctx.fillStyle = 'rgba(255,179,71,0.2)'; ctx.fillRect(W - 122, 87, 98, 2);
+    ctx.fillStyle = ready ? C.ember : 'rgba(255,179,71,0.62)'; ctx.fillRect(W - 122, 87, 98 * remain, 2);
   }
   if (world.messageTimer > 0 && world.message) {
     ctx.textAlign = 'center'; ctx.font = '800 14px Trebuchet MS, sans-serif';
@@ -620,6 +635,69 @@ function drawPaused(ctx) {
   ctx.fillStyle = C.ember; ctx.font = '700 13px Trebuchet MS, sans-serif'; ctx.fillText('PRESS P TO RETURN TO THE WATCH', W / 2, 382);
 }
 
+// Shows the wave reward, accuracy, best chain, and resulting run score.
+function drawWaveSummary(ctx, summary, y = 240) {
+  if (!summary) return;
+  ctx.save();
+  ctx.fillStyle = 'rgba(8,12,30,0.94)';
+  ctx.strokeStyle = 'rgba(255,179,71,0.72)';
+  ctx.lineWidth = 2;
+  roundedRect(ctx, 210, y, 540, 122, 14);
+  ctx.fill(); ctx.stroke();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = C.ember; ctx.font = '900 21px Trebuchet MS, sans-serif';
+  ctx.fillText(`WAVE ${summary.wave} CLEAR`, W / 2, y + 25);
+  ctx.fillStyle = C.cream; ctx.font = '800 13px Trebuchet MS, sans-serif';
+  ctx.fillText(`BONUS +${summary.bonus}     ACCURACY ${summary.accuracy}%     MAX COMBO ${summary.maxCombo}`, W / 2, y + 60);
+  ctx.fillStyle = 'rgba(246,237,216,0.66)'; ctx.font = '700 11px Trebuchet MS, sans-serif';
+  ctx.fillText(`TOTAL SCORE  ${String(summary.score).padStart(6, '0')}`, W / 2, y + 92);
+  ctx.restore();
+}
+
+// Presents three readable canvas cards and their matching numeric shortcuts.
+function drawUpgradeScreen(ctx, world) {
+  const labels = {
+    nova: ['Ember Nova', 'Press E to clear moths in the bottom fifth. 20 s cooldown.'],
+    twinLanterns: ['Twin Lanterns', 'Add a parallel bolt stream. Up to three streams.'],
+    quickWick: ['Quick Wick', 'Fire 25% faster. Stacks to 50%.'],
+    wideBeam: ['Wide Beam', 'Wider bolts pierce through one extra moth.'],
+    spareLantern: ['Spare Lantern', 'Gain one life, up to five.'],
+  };
+  ctx.fillStyle = 'rgba(5,8,22,0.9)'; ctx.fillRect(0, 0, W, H);
+  drawWaveSummary(ctx, world.waveSummary, 165);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = C.cream; ctx.font = '900 24px Trebuchet MS, sans-serif';
+  ctx.fillText('CHOOSE AN UPGRADE', W / 2, 317);
+  ctx.fillStyle = 'rgba(246,237,216,0.62)'; ctx.font = '700 11px Trebuchet MS, sans-serif';
+  ctx.fillText('PRESS 1, 2, OR 3 · OR CLICK A CARD', W / 2, 344);
+  for (let index = 0; index < (world.upgradeChoices || []).length; index += 1) {
+    const choice = world.upgradeChoices[index];
+    const [title, description] = labels[choice] || [choice, ''];
+    const x = 60 + index * 280;
+    ctx.save();
+    ctx.fillStyle = 'rgba(22,30,62,0.96)';
+    ctx.strokeStyle = 'rgba(255,179,71,0.74)'; ctx.lineWidth = 2;
+    roundedRect(ctx, x, 370, 260, 205, 15); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,179,71,0.17)';
+    roundedRect(ctx, x + 15, 386, 34, 34, 9); ctx.fill();
+    ctx.fillStyle = C.ember; ctx.font = '900 20px Trebuchet MS, sans-serif';
+    ctx.fillText(String(index + 1), x + 32, 403);
+    ctx.textAlign = 'left'; ctx.fillStyle = C.cream;
+    ctx.font = '900 19px Trebuchet MS, sans-serif'; ctx.fillText(title, x + 18, 450);
+    ctx.fillStyle = 'rgba(246,237,216,0.74)'; ctx.font = '700 13px Trebuchet MS, sans-serif';
+    const words = description.split(' ');
+    let line = ''; let y = 484;
+    for (const word of words) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (ctx.measureText(candidate).width > 222 && line) {
+        ctx.fillText(line, x + 18, y); y += 20; line = word;
+      } else line = candidate;
+    }
+    if (line) ctx.fillText(line, x + 18, y);
+    ctx.restore();
+  }
+}
+
 function drawGameOver(ctx, world, ui) {
   ctx.fillStyle = 'rgba(7,10,26,0.82)'; ctx.fillRect(0, 0, W, H);
   const ember = ctx.createRadialGradient(W / 2, 345, 8, W / 2, 345, 360);
@@ -641,6 +719,7 @@ function drawGameOver(ctx, world, ui) {
   ctx.fillText('PRESS R — ANOTHER WATCH', W / 2, 515); ctx.globalAlpha = 1;
 }
 
+// Creates a stateful renderer with deterministic hitstop frame caching.
 export function createRenderer(ctx) {
   let hitstopImage = null;
   let hitstopUntil = 0;
@@ -693,7 +772,9 @@ export function createRenderer(ctx) {
     if (ui.screen === 'title') drawTitle(ctx, world, ui);
     else if (ui.screen === 'banner') drawBanner(ctx, world, ui);
     else if (ui.screen === 'paused') drawPaused(ctx);
+    else if (ui.screen === 'upgrade') drawUpgradeScreen(ctx, world);
     else if (ui.screen === 'over') drawGameOver(ctx, world, ui);
+    if (ui.screen === 'banner' && world.waveCleared) drawWaveSummary(ctx, world.waveSummary, 250);
     ctx.restore();
     if (activeHitstop > time && ui.screen !== 'title') {
       hitstopImage = ctx.getImageData(0, 0, W, H);

@@ -1,4 +1,5 @@
 // Small deterministic random helpers used by the game simulation.
+// Hashes arbitrary seed values into a stable unsigned integer.
 export function hashSeed(value) {
   const text = String(value ?? '');
   let hash = 0x811c9dc5;
@@ -9,6 +10,7 @@ export function hashSeed(value) {
   return hash >>> 0;
 }
 
+// Creates a reproducible random stream with labeled independent forks.
 export function createRng(seed = Date.now()) {
   const rootSeed = typeof seed === 'number' ? seed >>> 0 : hashSeed(seed);
   let state = rootSeed;

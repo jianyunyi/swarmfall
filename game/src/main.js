@@ -1,3 +1,4 @@
+// Coordinates screens, input ownership, pausing, and fixed-step simulation.
 import { createRng, hashSeed } from './rng.js';
 import { createInput } from './input.js';
 import { createAudio, bedStart, bedStop } from './audio.js';
@@ -42,8 +43,8 @@ let accumulator = 0;
 let lastPointerX = input.mouse.x;
 let pointerMovedPending = false;
 let mouseWasDown = false;
-let audioUnlocked = false;
 let gameOverRecorded = false;
+let upgradeAutoAt = null;
 
 function readUi(time = world.time) {
   return {
@@ -80,6 +81,7 @@ function startGame(firstWave = 1, seeded = false) {
   bannerText = `WAVE ${firstWave}`;
   observedWave = firstWave;
   gameOverRecorded = false;
+  upgradeAutoAt = null;
   accumulator = 0;
   lastFrame = 0;
 }
@@ -90,7 +92,7 @@ function beginPauseToggle() {
     bedStart();
     return;
   }
-  if (screen === 'playing' || screen === 'banner') {
+  if (screen === 'playing' || screen === 'banner' || screen === 'upgrade') {
     screenBeforePause = screen;
     screen = 'paused';
     bedStop();
@@ -108,6 +110,17 @@ function handleWorldState() {
     return;
   }
   if (screen === 'paused' || screen === 'title' || screen === 'over') return;
+  if (screen === 'upgrade') {
+    if (fixedShot && upgradeAutoAt !== null && world.time >= upgradeAutoAt) {
+      const priority = ['nova', 'twinLanterns', 'quickWick', 'wideBeam', 'spareLantern'];
+      const choice = priority.find((name) => world.upgradeChoices?.includes(name));
+      if (choice) world.chooseUpgrade(world.upgradeChoices.indexOf(choice));
+      upgradeAutoAt = null;
+      screen = 'banner';
+      bannerText = 'SWARM CLEARED';
+    }
+    return;
+  }
 
   if (world.wave !== observedWave) {
     observedWave = world.wave;
@@ -116,6 +129,13 @@ function handleWorldState() {
     return;
   }
   if (world.waveCleared) {
+    if (world.upgradeChoices) {
+      if (fixedShot) upgradeAutoAt = world.time + 0.5;
+      else bedStop();
+      screen = 'upgrade';
+      bannerText = 'CHOOSE AN UPGRADE';
+      return;
+    }
     if (world.waveClearTimer <= 0) {
       world.startWave(world.wave + 1);
       observedWave = world.wave;
@@ -138,9 +158,12 @@ function processGestures() {
   const mousePressed = input.mouse.down && !mouseWasDown;
   mouseWasDown = input.mouse.down;
   const gesture = input.pressed.size > 0 || mousePressed;
-  if (gesture && !audioUnlocked) {
+  const upgradeKey = ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3']
+    .some((code) => input.pressed.has(code));
+  const mayResumeAudio = screen !== 'paused' && screen !== 'upgrade' || mousePressed ||
+    input.pressed.has('KeyP') || input.pressed.has('KeyR') || (screen === 'upgrade' && upgradeKey);
+  if (gesture && mayResumeAudio) {
     audio.unlock();
-    audioUnlocked = true;
   }
 
   if (input.pressed.has('KeyR')) {
@@ -151,6 +174,23 @@ function processGestures() {
     audio.setMuted(!audio.isMuted());
   }
   if (input.pressed.has('KeyP')) beginPauseToggle();
+  if (screen === 'upgrade') {
+    let selected = ['Digit1', 'Numpad1'].some((code) => input.pressed.has(code)) ? 0
+      : ['Digit2', 'Numpad2'].some((code) => input.pressed.has(code)) ? 1
+        : ['Digit3', 'Numpad3'].some((code) => input.pressed.has(code)) ? 2 : -1;
+    if (selected < 0 && mousePressed) {
+      const index = Math.floor((input.mouse.x - 60) / 280);
+      if (input.mouse.y >= 370 && input.mouse.y <= 575 && index >= 0 && index < 3 &&
+          input.mouse.x <= 60 + index * 280 + 260) selected = index;
+    }
+    if (selected >= 0 && world.chooseUpgrade(selected)) {
+      screen = 'banner';
+      bannerText = 'SWARM CLEARED';
+      bedStart();
+    }
+    return { mousePressed, restarted: false };
+  }
+  if (screen === 'paused' && mousePressed) beginPauseToggle();
   if (screen === 'title' && (input.pressed.has('Enter') || mousePressed)) {
     startGame(1);
     return { mousePressed, restarted: true };
@@ -161,14 +201,15 @@ function processGestures() {
 function regularFrame(timestamp) {
   const gestures = processGestures();
   const pointerX = input.mouse.x;
-  if (Math.abs(pointerX - lastPointerX) > 0.35) pointerMovedPending = true;
+  if (Math.abs(pointerX - lastPointerX) > 0.35 && input.movementOwner === 'pointer' &&
+      (input.mouse.inside || input.mouse.down)) pointerMovedPending = true;
   lastPointerX = pointerX;
 
   if (!lastFrame) lastFrame = timestamp;
   const elapsed = Math.min(0.25, Math.max(0, (timestamp - lastFrame) / 1000));
   lastFrame = timestamp;
   if (gestures.restarted) accumulator = 0;
-  if (screen !== 'paused' && screen !== 'title' && screen !== 'over') accumulator += elapsed;
+  if (screen !== 'paused' && screen !== 'upgrade' && screen !== 'title' && screen !== 'over') accumulator += elapsed;
 
   while (accumulator >= STEP) {
     const mouseMoved = pointerMovedPending;
@@ -176,9 +217,11 @@ function regularFrame(timestamp) {
       keys: input.keys,
       mouse: input.mouse,
       mouseMoved,
+      mouseSteering: input.movementOwner === 'pointer' && (input.mouse.inside || input.mouse.down),
+      pressed: input.pressed,
       fire: input.keys.has('Space') || input.mouse.down,
     };
-    if (screen !== 'paused' && screen !== 'title' && screen !== 'over') {
+    if (screen !== 'paused' && screen !== 'upgrade' && screen !== 'title' && screen !== 'over') {
       world.update(STEP, controls, audio);
       handleWorldState();
     }
@@ -190,6 +233,24 @@ function regularFrame(timestamp) {
   input.endFrame();
   requestAnimationFrame(regularFrame);
 }
+
+function suspendForFocusLoss() {
+  input.clear();
+  mouseWasDown = false;
+  pointerMovedPending = false;
+  if (fixedShot) return;
+  if (screen === 'playing' || screen === 'banner' || screen === 'upgrade') {
+    screenBeforePause = screen;
+    screen = 'paused';
+    bedStop();
+  }
+  audio.suspend();
+}
+
+window.addEventListener('blur', suspendForFocusLoss);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) suspendForFocusLoss();
+});
 
 function shotFrame() {
   const frameCount = shotMode === 'play' ? SHOT_STEPS : shotMode === 'wave' ? 6 * 120 : 0;
