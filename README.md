@@ -24,7 +24,13 @@ one, up to ×8. The four-second window refreshes with each danger-zone kill and
 resets the chain when it expires. The active multiplier applies to all kills.
 Waiting for a danger-zone shot can grow your score quickly, but gives the swarm
 less room to stop before the lethal line.
-Catch falling sparks for eight seconds of triple shot.
+Three consecutive danger-zone kills overheat the cannon for 1.5 seconds, during
+which it cannot fire. A normal-zone kill or a breach resets the danger-zone kill
+streak. The chain's four-second multiplier timer continues during overheat.
+Catch falling sparks for eight seconds of triple shot. Every Bulwark drops a
+white-gold overdrive spark; catching or shooting it grants five seconds of
+rapid fire, doubling the fire rate. Triple shot and overdrive can run together
+with independent timers.
 
 ## Run it
 

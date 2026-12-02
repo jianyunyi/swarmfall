@@ -16,9 +16,9 @@ const KILL_SHAKE_CAP = 5;
 const TYPE_DATA = {
   drifter: { hp: 1, points: 50, radius: 17, speed: 48, color: '#FF4D8D' },
   diver: { hp: 1, points: 80, radius: 15, speed: 30, color: '#39D0D8' },
-  splitter: { hp: 3, points: 120, radius: 25, speed: 26, color: '#FF4D8D' },
+  splitter: { hp: 3, points: 120, radius: 25, speed: 26, color: '#35D07F' },
   mite: { hp: 1, points: 30, radius: 8, speed: 155, color: '#FF4D8D' },
-  bulwark: { hp: 6, points: 200, radius: 27, speed: 17, color: '#8B7CFF' },
+  bulwark: { hp: 6, points: 200, radius: 27, speed: 17, color: '#C7B9D8' },
 };
 
 function normalizeType(type) {
@@ -47,14 +47,19 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     combo: 0,
     comboTimer: 0,
     multiplier: 1,
+    dangerStreak: 0,
+    overheatUntil: 0,
+    overdriveUntil: 0,
+    splitterHitstopUntil: 0,
     time: 0,
     moths: [],
     bolts: [],
     particles: [],
+    killFlashes: [],
     hitRings: [],
     splitEffects: [],
     sparks: [],
-    warden: { x: WIDTH / 2, y: WARDEN_Y, invulnUntil: 0, recoil: 0, muzzleFlash: 0 },
+    warden: { x: WIDTH / 2, y: WARDEN_Y, invulnUntil: 0, recoil: 0, muzzleFlash: 0, overheatUntil: 0, overdriveUntil: 0 },
     breachFlash: 0,
     shake: 0,
     message: '',
@@ -142,6 +147,7 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
       targetX: x,
       turnTimer: rng.range(0.12, 0.34),
       sway: options.sway ?? rng.range(18, 42),
+      trailTimer: 0,
     };
     if (kind === 'mite') {
       moth.vx = options.vx ?? rng.range(-70, 70);
@@ -159,6 +165,16 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     burst(world.warden.x, RAIL_Y - 14, '#FFB347', 18, 4, 155);
     sound(currentAudio, 'spark');
     emit(currentEvents, 'spark', { x: world.warden.x });
+  }
+
+  function grantOverdrive() {
+    world.overdriveUntil = Math.max(world.time, world.overdriveUntil) + 5;
+    world.warden.overdriveUntil = world.overdriveUntil;
+    world.message = 'OVERDRIVE';
+    world.messageTimer = 1.05;
+    burst(world.warden.x, RAIL_Y - 14, '#FFF0BC', 16, 4, 150);
+    sound(currentAudio, 'spark');
+    emit(currentEvents, 'overdrive', { x: world.warden.x });
   }
 
   // Call startWave for the first wave and after the UI's two-second clear banner.
@@ -191,6 +207,7 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     // a life so that a crossing can never be hidden by the Warden's shield.
     if (reason !== 'line' && world.time < world.warden.invulnUntil) return false;
     world.lives = Math.max(0, world.lives - 1);
+    if (reason === 'line') world.dangerStreak = 0;
     world.warden.invulnUntil = world.time + 2;
     world.breachFlash = 0.5;
     world.shake = Math.max(world.shake, 10);
@@ -217,12 +234,12 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     for (const offset of offsets) {
       const x = clamp(world.warden.x + offset, 8, WIDTH - 8);
       const angle = Math.sign(offset) * 0.09;
-      world.bolts.push({ x, y: WARDEN_Y - 19, px: x, py: WARDEN_Y - 19, vx: Math.sin(angle) * 760, vy: -Math.cos(angle) * 760, r: 4 });
+      world.bolts.push({ x, y: WARDEN_Y - 19, px: x, py: WARDEN_Y - 19, vx: Math.sin(angle) * 820, vy: -Math.cos(angle) * 820, r: 4 });
     }
     world.warden.recoil = 0.18;
     world.warden.muzzleFlash = 0.085;
     world.stats.shotsFired += 1;
-    nextShotAt = world.time + FIRE_INTERVAL;
+    nextShotAt = world.time + FIRE_INTERVAL / (world.overdriveUntil > world.time ? 2 : 1);
     sound(audio, 'shoot');
     emit(events, 'shot', { x: world.warden.x, triple });
   }
@@ -234,24 +251,33 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     world.stats.kills += 1;
     const redZone = moth.y >= RED_ZONE_Y;
     if (redZone) {
+      world.dangerStreak += 1;
       world.combo += 1;
       world.comboTimer = CHAIN_WINDOW;
       updateMultiplier();
+      if (world.dangerStreak === 3 && world.overheatUntil <= world.time) {
+        world.overheatUntil = world.time + 1.5;
+        world.warden.overheatUntil = world.overheatUntil;
+        sound(audio, 'overheat');
+      }
+    } else {
+      world.dangerStreak = 0;
     }
     const base = TYPE_DATA[moth.type].points;
     const points = Math.round(base * (redZone ? DANGER_SCORE_MULTIPLIER : 1) * world.multiplier);
     world.score += points;
     if (moth.type === 'bulwark') {
-      burst(moth.x, moth.y, '#E4DFFF', 28, 5.5, 220);
-      burst(moth.x, moth.y, TYPE_DATA[moth.type].color, 18, 4, 165);
-      addHitRing(moth.x, moth.y, { radius: 12, growth: 190, life: 0.42, color: '#C5B8FF', lineWidth: 3 });
-      addKillShake(3.4);
+      burst(moth.x, moth.y, '#E4DFFF', 10, 5.5, 220);
+      burst(moth.x, moth.y, TYPE_DATA[moth.type].color, 2, 4, 165);
+      addHitRing(moth.x, moth.y, { radius: 12, growth: 190, life: 0.42, color: '#E5D9EE', lineWidth: 3 });
+      addKillShake(3.8);
       sound(audio, 'armorCrack');
     } else {
-      burst(moth.x, moth.y, TYPE_DATA[moth.type].color, 14, 4, 155);
-      addKillShake(moth.type === 'splitter' ? 2.8 : 2.1);
+      burst(moth.x, moth.y, TYPE_DATA[moth.type].color, 10, 4, 155);
       sound(audio, 'lightKill');
     }
+    world.killFlashes ||= [];
+    world.killFlashes.push({ x: moth.x, y: moth.y, life: 0.15, maxLife: 0.15, color: TYPE_DATA[moth.type].color });
     const scoreLabel = `${redZone ? ' · DANGER ×2' : ''}${world.multiplier > 1 ? ` · CHAIN ×${world.multiplier}` : ''}`;
     world.particles.push({
       x: moth.x,
@@ -266,12 +292,16 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     emit(events, 'kill', { enemyType: moth.type, x: moth.x, y: moth.y, redZone, points, score: world.score });
 
     if (moth.type === 'splitter') {
+      world.splitterHitstopUntil = Math.max(world.splitterHitstopUntil, world.time + 0.04);
       addMoth('mite', moth.x - 12, moth.y, { vx: -90, vy: 170 });
       addMoth('mite', moth.x + 12, moth.y, { vx: 90, vy: 170 });
-      burst(moth.x, moth.y, '#F6EDD8', 10, 3, 125);
+      burst(moth.x, moth.y, '#F6EDD8', 2, 3, 125);
       world.splitEffects.push({ x: moth.x, y: moth.y, life: 0.34, maxLife: 0.34, distance: 0 });
     }
-    if (rng.next() < 0.08) {
+    if (moth.type === 'bulwark') {
+      world.sparks.push({ x: moth.x, y: moth.y, age: 0, phase: 0, vx: 0, vy: 82, kind: 'overdrive' });
+      emit(events, 'overdriveDrop', { x: moth.x, y: moth.y });
+    } else if (rng.next() < 0.08) {
       world.sparks.push({
         x: moth.x,
         y: moth.y,
@@ -301,6 +331,7 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
 
   function updateMoth(moth, dt) {
     moth.age += dt;
+    moth.trailTimer -= dt;
     moth.hitFlash = Math.max(0, moth.hitFlash - dt);
     const speed = TYPE_DATA[moth.type].speed * plan.speedScale;
     if (moth.type === 'drifter') {
@@ -344,6 +375,11 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
       const sway = moth.type === 'splitter' ? 10 : 5;
       moth.y += speed * dt;
       moth.x = clamp(moth.baseX + Math.sin(moth.age * 1.2 + moth.phase) * sway, 24, WIDTH - 24);
+    }
+    if (moth.trailTimer <= 0) {
+      moth.trailTimer = 0.06;
+      const life = effectsRng.range(0.32, 0.42);
+      world.particles.push({ x: moth.x, y: moth.y + 5, px: moth.x, py: moth.y - 10, vx: 0, vy: 0, life, maxLife: life, size: effectsRng.range(1.2, 2.1), color: '#FF9A55', trail: true });
     }
   }
 
@@ -409,7 +445,7 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
 
     const keys = input.keys || new Set();
     const firing = Boolean(input.fire || keys.has?.('Space') || mouse.down);
-    if (firing && world.time + 1e-9 >= nextShotAt) fireBolts(audio, events);
+    if (firing && world.overheatUntil <= world.time && world.time + 1e-9 >= nextShotAt) fireBolts(audio, events);
 
     for (const moth of [...world.moths]) updateMoth(moth, step);
 
@@ -444,7 +480,7 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
         if (dx * dx + dy * dy <= 16 * 16) {
           world.bolts.splice(boltIndex, 1);
           world.sparks.splice(sparkIndex, 1);
-          grantSpark();
+          if (spark.kind === 'overdrive') grantOverdrive(); else grantSpark();
           struck = true;
           break;
         }
@@ -457,7 +493,7 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
       spark.y += spark.vy * step;
       if (spark.y >= RAIL_Y) {
         world.sparks.splice(world.sparks.indexOf(spark), 1);
-        grantSpark();
+        if (spark.kind === 'overdrive') grantOverdrive(); else grantSpark();
       } else if (spark.age > 12) {
         world.sparks.splice(world.sparks.indexOf(spark), 1);
       }
@@ -503,6 +539,8 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
       particle.vy += 45 * dt;
     }
     world.particles = world.particles.filter((particle) => particle.life > 0);
+    for (const flash of world.killFlashes || []) flash.life -= dt;
+    world.killFlashes = (world.killFlashes || []).filter((flash) => flash.life > 0);
     for (const ring of world.hitRings) {
       ring.life -= dt;
       ring.radius += ring.growth * dt;

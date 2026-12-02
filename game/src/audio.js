@@ -142,6 +142,11 @@ export function createAudio() {
     tone('sine', 554, 660, 0.12, 0.11, 0.075);
     tone('sine', 659, 784, 0.15, 0.11, 0.15);
   }
+  function overheat() {
+    if (!context) return;
+    noise(0.22, 0.11, 0, 1200);
+    tone('sawtooth', 420, 125, 0.24, 0.08);
+  }
   function wave() {
     if (!context) return;
     tone('sine', 262, 262, 0.32, 0.12, 0);
@@ -155,7 +160,7 @@ export function createAudio() {
   }
   function ui() { if (!context) return; tone('square', 660, 660, 0.06, 0.08); }
 
-  const audio = { unlock, setMuted, isMuted, bedStart, bedStop, shoot, hit, boom, lightKill, armorCrack, breach, spark, wave, over, ui };
+  const audio = { unlock, setMuted, isMuted, bedStart, bedStop, shoot, hit, boom, lightKill, armorCrack, breach, spark, overheat, wave, over, ui };
   activeAudio = audio;
   return audio;
 }
