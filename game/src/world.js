@@ -8,6 +8,10 @@ const RAIL_Y = 664;
 const EMBER_Y = 676;
 const RED_ZONE_Y = EMBER_Y - 180;
 const FIRE_INTERVAL = 1 / 7;
+const DANGER_SCORE_MULTIPLIER = 2;
+const CHAIN_KILLS_PER_MULTIPLIER = 3;
+const CHAIN_WINDOW = 4;
+const MAX_MULTIPLIER = 8;
 const TYPE_DATA = {
   drifter: { hp: 1, points: 50, radius: 17, speed: 48, color: '#FF4D8D' },
   diver: { hp: 1, points: 80, radius: 15, speed: 30, color: '#39D0D8' },
@@ -82,7 +86,7 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
   }
 
   function updateMultiplier() {
-    world.multiplier = Math.min(8, 1 + Math.floor(world.combo / 6));
+    world.multiplier = Math.min(MAX_MULTIPLIER, 1 + Math.floor(world.combo / CHAIN_KILLS_PER_MULTIPLIER));
   }
 
   function burst(x, y, color, count = 12, size = 4, speed = 130) {
@@ -217,14 +221,26 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     const redZone = moth.y >= RED_ZONE_Y;
     if (redZone) {
       world.combo += 1;
-      world.comboTimer = 2.5;
+      world.comboTimer = CHAIN_WINDOW;
       updateMultiplier();
     }
     const base = TYPE_DATA[moth.type].points;
-    world.score += Math.round(base * (redZone ? 2 : 1) * world.multiplier);
+    const points = Math.round(base * (redZone ? DANGER_SCORE_MULTIPLIER : 1) * world.multiplier);
+    world.score += points;
     burst(moth.x, moth.y, TYPE_DATA[moth.type].color, moth.type === 'bulwark' ? 24 : 14, moth.type === 'bulwark' ? 5 : 4, 155);
+    const scoreLabel = `${redZone ? ' · DANGER ×2' : ''}${world.multiplier > 1 ? ` · CHAIN ×${world.multiplier}` : ''}`;
+    world.particles.push({
+      x: moth.x,
+      y: moth.y,
+      vx: 0,
+      vy: -30,
+      life: 1.05,
+      maxLife: 1.05,
+      color: redZone ? '#FFE0A0' : '#F6EDD8',
+      text: `+${points}${scoreLabel}`,
+    });
     sound(audio, 'boom');
-    emit(events, 'kill', { enemyType: moth.type, x: moth.x, y: moth.y, redZone, score: world.score });
+    emit(events, 'kill', { enemyType: moth.type, x: moth.x, y: moth.y, redZone, points, score: world.score });
 
     if (moth.type === 'splitter') {
       addMoth('mite', moth.x - 12, moth.y, { vx: -90, vy: 170 });

@@ -123,8 +123,10 @@ function drawDangerZone(ctx, time) {
   ctx.font = '700 10px Trebuchet MS, sans-serif';
   ctx.letterSpacing = '0.18em';
   ctx.textAlign = 'left';
-  ctx.fillStyle = 'rgba(255,179,71,0.42)';
-  ctx.fillText('BREACH ZONE', 20, RED_TOP + 18);
+  ctx.fillStyle = 'rgba(255,179,71,0.72)';
+  ctx.fillText('DANGER ZONE · KILLS ×2', 20, RED_TOP + 18);
+  ctx.fillStyle = 'rgba(255,120,71,0.78)';
+  ctx.fillText('LETHAL EMBER LINE', 20, EMBER_Y + 18);
 }
 
 function drawRail(ctx, time) {
@@ -342,6 +344,7 @@ function drawParticles(ctx, particles) {
     ctx.save(); ctx.globalAlpha = life;
     if (p.text) {
       ctx.font = '800 14px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
       ctx.fillStyle = p.color || C.cream; ctx.fillText(p.text, p.x, p.y);
     } else {
       ctx.fillStyle = p.color || C.ember;
@@ -381,13 +384,13 @@ function drawHud(ctx, world, ui) {
   ctx.font = '700 10px Trebuchet MS, sans-serif';
   ctx.fillStyle = 'rgba(246,237,216,0.48)';
   ctx.fillText('EMBER SCORE', W / 2, 57);
-  if ((world.multiplier || 1) > 1) {
-    ctx.font = '800 13px Trebuchet MS, sans-serif'; ctx.fillStyle = C.ember;
-    ctx.fillText(`×${world.multiplier}  COMBO`, W / 2, 76);
-    const combo = Math.max(0, Math.min(1, (world.comboTimer || 0) / 2.5));
-    ctx.fillStyle = 'rgba(255,179,71,0.18)'; ctx.fillRect(W / 2 - 32, 87, 64, 2);
-    ctx.fillStyle = C.ember; ctx.fillRect(W / 2 - 32, 87, 64 * combo, 2);
-  }
+  const multiplier = world.multiplier || 1;
+  const chainStep = multiplier >= 8 ? 3 : Math.max(0, (world.combo || 0) % 3);
+  ctx.font = '800 13px Trebuchet MS, sans-serif'; ctx.fillStyle = C.ember;
+  ctx.fillText(`×${multiplier} · CHAIN ${chainStep}/3`, W / 2, 76);
+  const chainTime = Math.max(0, Math.min(1, (world.comboTimer || 0) / 4));
+  ctx.fillStyle = 'rgba(255,179,71,0.18)'; ctx.fillRect(W / 2 - 32, 87, 64, 2);
+  ctx.fillStyle = C.ember; ctx.fillRect(W / 2 - 32, 87, 64 * chainTime, 2);
 
   ctx.textAlign = 'right'; ctx.fillStyle = C.ember;
   ctx.font = '800 18px Trebuchet MS, sans-serif';

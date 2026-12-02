@@ -17,9 +17,13 @@ Play in a desktop browser. Press Enter or click to begin your watch.
 - Fire with Space or a held click.
 - Press P to pause or resume, M to mute, and R to restart.
 
-Nothing may cross the ember line. Each breach costs a lantern; lose all three
-and the watch ends. Kills in the red zone pay double and build the multiplier,
-so holding your fire can buy a bigger score at a much greater risk.
+Nothing may cross the lethal ember line. Each breach costs a lantern; lose all
+three and the watch ends. Kills in the danger zone pay double and build a chain:
+every three danger-zone kills within four seconds raise the score multiplier by
+one, up to ×8. The four-second window refreshes with each danger-zone kill and
+resets the chain when it expires. The active multiplier applies to all kills.
+Waiting for a danger-zone shot can grow your score quickly, but gives the swarm
+less room to stop before the lethal line.
 Catch falling sparks for eight seconds of triple shot.
 
 ## Run it
