@@ -33,6 +33,18 @@ test('danger-zone kill pays double and feeds the chain', () => {
   assert.equal(world.dangerStreak, 3);
 });
 
+test('nearby score popups stack upward by at most three levels', () => {
+  const world = makeWorld();
+  for (let kill = 0; kill < 6; kill += 1) {
+    hitMoth(world, world.addMoth('drifter', 480, 530, { phase: 0, sway: 0 }));
+  }
+
+  const popups = world.particles.filter((particle) => particle.text);
+  assert.equal(popups.length, 6);
+  assert.ok(popups.some((popup) => popup.y < 520));
+  assert.ok(popups.every((popup) => popup.y >= 530 - 45.1));
+});
+
 test('splitter death spawns its mites', () => {
   const world = makeWorld();
   const splitter = world.addMoth('splitter', 430, 420, { phase: 0, sway: 0 });

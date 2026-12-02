@@ -7,6 +7,10 @@ const { WIDTH, HEIGHT, WARDEN_Y, RAIL_Y, EMBER_Y } = CONFIG;
 const RED_ZONE_Y = EMBER_Y - CONFIG.RED_ZONE_HEIGHT;
 const FIRE_INTERVAL = CONFIG.FIRE_INTERVAL;
 const KILL_SHAKE_CAP = 5;
+const SCORE_POPUP_STACK_LIMIT = 3;
+const SCORE_POPUP_STACK_STEP = 15;
+const SCORE_POPUP_NEAR_X = 90;
+const SCORE_POPUP_NEAR_Y = 24;
 const TYPE_DATA = Object.fromEntries(Object.entries(CONFIG.ENEMIES).map(([type, data]) => [type, {
   hp: data.hp, points: data.score, radius: data.radius, speed: data.speed, color: data.color,
 }]));
@@ -23,6 +27,20 @@ function clamp(value, min, max) {
 function moveToward(value, target, amount) {
   if (Math.abs(target - value) <= amount) return target;
   return value + Math.sign(target - value) * amount;
+}
+
+function scorePopupY(particles, x, y) {
+  let stackLevel = 0;
+  const activePopups = particles.filter((particle) => particle.text && particle.life > 0);
+  while (stackLevel < SCORE_POPUP_STACK_LIMIT) {
+    const candidateY = y - stackLevel * SCORE_POPUP_STACK_STEP;
+    const overlaps = activePopups.some((particle) =>
+      Math.abs(particle.x - x) < SCORE_POPUP_NEAR_X &&
+      Math.abs(particle.y - candidateY) < SCORE_POPUP_NEAR_Y);
+    if (!overlaps) break;
+    stackLevel += 1;
+  }
+  return y - stackLevel * SCORE_POPUP_STACK_STEP;
 }
 
 // Creates a complete run with independently seeded cosmetic and upgrade randomness.
@@ -326,9 +344,10 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     world.killFlashes ||= [];
     world.killFlashes.push({ x: moth.x, y: moth.y, life: 0.15, maxLife: 0.15, color: TYPE_DATA[moth.type].color });
     const scoreLabel = `${redZone ? ' · DANGER ×2' : ''}${world.multiplier > 1 ? ` · CHAIN ×${world.multiplier}` : ''}`;
+    const popupY = scorePopupY(world.particles, moth.x, moth.y);
     world.particles.push({
       x: moth.x,
-      y: moth.y,
+      y: popupY,
       vx: 0,
       vy: -30,
       life: 1.05,
