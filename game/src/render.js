@@ -293,7 +293,7 @@ function drawWarden(ctx, warden, time) {
   const y = warden.y ?? 646;
   const invuln = (warden.invulnUntil || 0) > time;
   if (invuln && Math.floor(time * 14) % 2 === 0) return;
-  const recoil = (warden.recoil || 0) * 3;
+  const recoil = (warden.recoil || 0) * 10;
   ctx.save(); ctx.translate(x, y + recoil);
   if (invuln) {
     ctx.strokeStyle = 'rgba(255,237,205,0.7)'; ctx.lineWidth = 2;
@@ -320,6 +320,23 @@ function drawWarden(ctx, warden, time) {
   roundedRect(ctx, -5, -35, 10, 25, 3); ctx.fill();
   ctx.fillStyle = '#754239'; roundedRect(ctx, -7, -38, 14, 6, 2); ctx.fill();
   ctx.fillStyle = '#FFE6AA'; ctx.fillRect(-3, -35, 2, 18);
+  if ((warden.muzzleFlash || 0) > 0) {
+    const flash = Math.min(1, warden.muzzleFlash / 0.085);
+    ctx.save();
+    ctx.globalAlpha = flash;
+    glow(ctx, C.ember, 12);
+    ctx.fillStyle = '#FFF0C3';
+    ctx.beginPath();
+    ctx.moveTo(-4, -39);
+    ctx.lineTo(-2, -48 - flash * 5);
+    ctx.lineTo(0, -43);
+    ctx.lineTo(2, -51 - flash * 3);
+    ctx.lineTo(4, -39);
+    ctx.closePath();
+    ctx.fill();
+    clearGlow(ctx);
+    ctx.restore();
+  }
   ctx.fillStyle = '#B55A3D';
   ctx.beginPath(); ctx.moveTo(-20, 8); ctx.lineTo(0, 19); ctx.lineTo(20, 8); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = '#FFDA89'; ctx.lineWidth = 1.5;
@@ -328,14 +345,58 @@ function drawWarden(ctx, warden, time) {
 }
 
 function drawBolt(ctx, bolt) {
+  const speed = Math.hypot(bolt.vx || 0, bolt.vy || 0) || 1;
+  const length = Math.max(14, Math.min(22, speed * 0.024));
+  const tailX = bolt.x - (bolt.vx || 0) / speed * length;
+  const tailY = bolt.y - (bolt.vy || -speed) / speed * length;
   ctx.save();
-  ctx.strokeStyle = 'rgba(255,179,71,0.3)'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,179,71,0.3)'; ctx.lineWidth = 7; ctx.lineCap = 'round';
   glow(ctx, C.ember, 15);
-  ctx.beginPath(); ctx.moveTo(bolt.px ?? bolt.x, bolt.py ?? bolt.y + 16); ctx.lineTo(bolt.x, bolt.y); ctx.stroke();
-  ctx.strokeStyle = '#FFE6A8'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(bolt.px ?? bolt.x, bolt.py ?? bolt.y + 12); ctx.lineTo(bolt.x, bolt.y); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(tailX, tailY); ctx.lineTo(bolt.x, bolt.y); ctx.stroke();
+  ctx.strokeStyle = '#FFE6A8'; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(bolt.x - (bolt.vx || 0) / speed * length * 0.72, bolt.y - (bolt.vy || -speed) / speed * length * 0.72);
+  ctx.lineTo(bolt.x, bolt.y);
+  ctx.stroke();
   ctx.fillStyle = '#FFF7DB'; ctx.beginPath(); ctx.arc(bolt.x, bolt.y, bolt.r || 2.2, 0, Math.PI * 2); ctx.fill();
   clearGlow(ctx); ctx.restore();
+}
+
+function drawHitRings(ctx, rings) {
+  for (const ring of rings || []) {
+    const life = Math.max(0, Math.min(1, ring.life / ring.maxLife));
+    ctx.save();
+    ctx.globalAlpha = life * 0.82;
+    ctx.strokeStyle = ring.color;
+    ctx.lineWidth = ring.lineWidth;
+    ctx.beginPath();
+    ctx.arc(ring.x, ring.y, ring.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawSplitEffects(ctx, effects) {
+  for (const effect of effects || []) {
+    const life = Math.max(0, Math.min(1, effect.life / effect.maxLife));
+    ctx.save();
+    ctx.globalAlpha = life * 0.9;
+    ctx.strokeStyle = '#FFE0A0';
+    ctx.lineWidth = 2;
+    for (const side of [-1, 1]) {
+      const endX = effect.x + side * effect.distance;
+      const endY = effect.y + effect.distance * 0.42;
+      ctx.beginPath();
+      ctx.moveTo(effect.x, effect.y);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+      ctx.fillStyle = C.moth;
+      ctx.beginPath();
+      ctx.arc(endX, endY, 2.5 + life, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 }
 
 function drawParticles(ctx, particles) {
@@ -502,6 +563,7 @@ export function createRenderer(ctx) {
     const time = ui.time ?? world.time ?? 0;
     ctx.save();
     ctx.clearRect(0, 0, W, H);
+    ctx.save();
     if ((world.shake || 0) > 0 && ui.screen !== 'title') {
       // Random-looking offsets remain reproducible at a frozen simulation tick.
       const strength = Math.min(12, world.shake);
@@ -519,7 +581,10 @@ export function createRenderer(ctx) {
     for (const moth of world.moths || []) drawMoth(ctx, moth, time);
     drawWarden(ctx, world.warden, time);
     for (const bolt of world.bolts || []) drawBolt(ctx, bolt);
+    drawHitRings(ctx, world.hitRings);
+    drawSplitEffects(ctx, world.splitEffects);
     drawParticles(ctx, world.particles);
+    ctx.restore();
     drawHud(ctx, world, ui);
 
     if ((world.breachFlash || 0) > 0 && ui.screen !== 'title') {

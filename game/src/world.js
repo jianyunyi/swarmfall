@@ -12,6 +12,7 @@ const DANGER_SCORE_MULTIPLIER = 2;
 const CHAIN_KILLS_PER_MULTIPLIER = 3;
 const CHAIN_WINDOW = 4;
 const MAX_MULTIPLIER = 8;
+const KILL_SHAKE_CAP = 5;
 const TYPE_DATA = {
   drifter: { hp: 1, points: 50, radius: 17, speed: 48, color: '#FF4D8D' },
   diver: { hp: 1, points: 80, radius: 15, speed: 30, color: '#39D0D8' },
@@ -50,8 +51,10 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     moths: [],
     bolts: [],
     particles: [],
+    hitRings: [],
+    splitEffects: [],
     sparks: [],
-    warden: { x: WIDTH / 2, y: WARDEN_Y, invulnUntil: 0, recoil: 0 },
+    warden: { x: WIDTH / 2, y: WARDEN_Y, invulnUntil: 0, recoil: 0, muzzleFlash: 0 },
     breachFlash: 0,
     shake: 0,
     message: '',
@@ -103,6 +106,16 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
         size: effectsRng.range(size * 0.55, size * 1.35),
         color,
       });
+    }
+  }
+
+  function addHitRing(x, y, { radius = 5, growth = 76, life = 0.24, color = '#FFE0A0', lineWidth = 1.6 } = {}) {
+    world.hitRings.push({ x, y, radius, growth, life, maxLife: life, color, lineWidth });
+  }
+
+  function addKillShake(impulse) {
+    if (world.shake < KILL_SHAKE_CAP) {
+      world.shake = Math.min(KILL_SHAKE_CAP, world.shake + impulse);
     }
   }
 
@@ -206,7 +219,8 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
       const angle = Math.sign(offset) * 0.09;
       world.bolts.push({ x, y: WARDEN_Y - 19, px: x, py: WARDEN_Y - 19, vx: Math.sin(angle) * 760, vy: -Math.cos(angle) * 760, r: 4 });
     }
-    world.warden.recoil = 0.1;
+    world.warden.recoil = 0.18;
+    world.warden.muzzleFlash = 0.085;
     world.stats.shotsFired += 1;
     nextShotAt = world.time + FIRE_INTERVAL;
     sound(audio, 'shoot');
@@ -227,7 +241,17 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     const base = TYPE_DATA[moth.type].points;
     const points = Math.round(base * (redZone ? DANGER_SCORE_MULTIPLIER : 1) * world.multiplier);
     world.score += points;
-    burst(moth.x, moth.y, TYPE_DATA[moth.type].color, moth.type === 'bulwark' ? 24 : 14, moth.type === 'bulwark' ? 5 : 4, 155);
+    if (moth.type === 'bulwark') {
+      burst(moth.x, moth.y, '#E4DFFF', 28, 5.5, 220);
+      burst(moth.x, moth.y, TYPE_DATA[moth.type].color, 18, 4, 165);
+      addHitRing(moth.x, moth.y, { radius: 12, growth: 190, life: 0.42, color: '#C5B8FF', lineWidth: 3 });
+      addKillShake(3.4);
+      sound(audio, 'armorCrack');
+    } else {
+      burst(moth.x, moth.y, TYPE_DATA[moth.type].color, 14, 4, 155);
+      addKillShake(moth.type === 'splitter' ? 2.8 : 2.1);
+      sound(audio, 'lightKill');
+    }
     const scoreLabel = `${redZone ? ' · DANGER ×2' : ''}${world.multiplier > 1 ? ` · CHAIN ×${world.multiplier}` : ''}`;
     world.particles.push({
       x: moth.x,
@@ -239,13 +263,13 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
       color: redZone ? '#FFE0A0' : '#F6EDD8',
       text: `+${points}${scoreLabel}`,
     });
-    sound(audio, 'boom');
     emit(events, 'kill', { enemyType: moth.type, x: moth.x, y: moth.y, redZone, points, score: world.score });
 
     if (moth.type === 'splitter') {
       addMoth('mite', moth.x - 12, moth.y, { vx: -90, vy: 170 });
       addMoth('mite', moth.x + 12, moth.y, { vx: 90, vy: 170 });
       burst(moth.x, moth.y, '#F6EDD8', 10, 3, 125);
+      world.splitEffects.push({ x: moth.x, y: moth.y, life: 0.34, maxLife: 0.34, distance: 0 });
     }
     if (rng.next() < 0.08) {
       world.sparks.push({
@@ -263,6 +287,12 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
   function hitMoth(moth, audio, events) {
     moth.hp -= 1;
     moth.hitFlash = 0.16;
+    addHitRing(moth.x, moth.y, {
+      radius: moth.type === 'bulwark' ? 7 : 4,
+      growth: moth.type === 'bulwark' ? 54 : 72,
+      life: 0.22,
+      color: moth.type === 'bulwark' ? '#E4DFFF' : '#FFE0A0',
+    });
     burst(moth.x, moth.y, moth.type === 'bulwark' ? '#F6EDD8' : '#FFB347', 5, 2.4, 75);
     sound(audio, 'hit');
     emit(events, 'hit', { enemyType: moth.type, hp: moth.hp, x: moth.x, y: moth.y });
@@ -324,6 +354,7 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     world.breachFlash = Math.max(0, world.breachFlash - step);
     world.shake = Math.max(0, world.shake - 28 * step);
     world.warden.recoil = Math.max(0, world.warden.recoil - step);
+    world.warden.muzzleFlash = Math.max(0, world.warden.muzzleFlash - step);
     world.messageTimer = Math.max(0, world.messageTimer - step);
     if (world.messageTimer === 0 && world.waveClearTimer === 0) world.message = '';
     currentAudio = audio;
@@ -472,6 +503,16 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
       particle.vy += 45 * dt;
     }
     world.particles = world.particles.filter((particle) => particle.life > 0);
+    for (const ring of world.hitRings) {
+      ring.life -= dt;
+      ring.radius += ring.growth * dt;
+    }
+    world.hitRings = world.hitRings.filter((ring) => ring.life > 0);
+    for (const effect of world.splitEffects) {
+      effect.life -= dt;
+      effect.distance += 132 * dt;
+    }
+    world.splitEffects = world.splitEffects.filter((effect) => effect.life > 0);
   }
 
   // Produces an input-shaped control object for deterministic attract and screenshot runs.

@@ -120,6 +120,17 @@ export function createAudio() {
     tone('sine', 160, 40, 0.48, 0.28);
     noise(0.42, 0.18, 0.01, 900);
   }
+  function lightKill() {
+    if (!context) return;
+    tone('triangle', 510, 250, 0.16, 0.13);
+    noise(0.065, 0.055, 0, 2400);
+  }
+  function armorCrack() {
+    if (!context) return;
+    tone('sawtooth', 190, 58, 0.3, 0.2);
+    tone('triangle', 460, 105, 0.19, 0.12, 0.015);
+    noise(0.22, 0.14, 0, 1050);
+  }
   function breach() {
     if (!context) return;
     tone('sawtooth', 220, 220, 0.34, 0.14);
@@ -144,7 +155,7 @@ export function createAudio() {
   }
   function ui() { if (!context) return; tone('square', 660, 660, 0.06, 0.08); }
 
-  const audio = { unlock, setMuted, isMuted, bedStart, bedStop, shoot, hit, boom, breach, spark, wave, over, ui };
+  const audio = { unlock, setMuted, isMuted, bedStart, bedStop, shoot, hit, boom, lightKill, armorCrack, breach, spark, wave, over, ui };
   activeAudio = audio;
   return audio;
 }
