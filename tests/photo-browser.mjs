@@ -1,6 +1,6 @@
 // Local visual audit, independent of the external JPEG regeneration harness.
-// Set PLAYWRIGHT_MODULE to an installed Playwright entry point when necessary.
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+// This audit needs Playwright installed in this repository (for example, `npm install --no-save playwright`).
+const { chromium } = await import('playwright');
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
