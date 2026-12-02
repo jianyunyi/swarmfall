@@ -4,9 +4,10 @@ import { createInput } from './input.js';
 import { createAudio, bedStart, bedStop } from './audio.js';
 import { createWorld } from './world.js';
 import { createRenderer } from './render.js';
+import { runPhoto, UPGRADE_PRIORITY } from './photo.js';
 
 const STEP = 1 / 120;
-const SHOT_STEPS = 5.75 * 120;
+const SHOT_STEPS = Object.freeze({ chaos: 24043, redzone: 22939, splitter: 13323, gameover: 120 * 600 });
 const BEST_KEY = 'swarmfall.best.v1';
 
 const canvas = document.querySelector('#game');
@@ -21,7 +22,7 @@ const renderer = createRenderer(ctx);
 const params = new URLSearchParams(window.location.search);
 const shotMode = params.get('shot');
 const shotSeed = params.get('seed') ?? '7';
-const fixedShot = ['title', 'play', 'wave', 'over'].includes(shotMode);
+const fixedShot = shotMode === 'title' || Object.hasOwn(SHOT_STEPS, shotMode);
 
 let best = 0;
 if (!fixedShot) {
@@ -74,7 +75,7 @@ function saveBestIfNeeded() {
 
 function startGame(firstWave = 1, seeded = false) {
   if (!seeded) rng = createRng(Date.now());
-  world = createWorld(rng, { spawnIntervalScale: shotMode === 'play' ? 0.25 : shotMode === 'wave' ? 0.3 : 1 });
+  world = createWorld(rng);
   world.startWave(firstWave);
   screen = 'banner';
   bedStart();
@@ -112,8 +113,7 @@ function handleWorldState() {
   if (screen === 'paused' || screen === 'title' || screen === 'over') return;
   if (screen === 'upgrade') {
     if (fixedShot && upgradeAutoAt !== null && world.time >= upgradeAutoAt) {
-      const priority = ['nova', 'twinLanterns', 'quickWick', 'wideBeam', 'spareLantern'];
-      const choice = priority.find((name) => world.upgradeChoices?.includes(name));
+      const choice = UPGRADE_PRIORITY.find((name) => world.upgradeChoices?.includes(name));
       if (choice) world.chooseUpgrade(world.upgradeChoices.indexOf(choice));
       upgradeAutoAt = null;
       screen = 'banner';
@@ -253,21 +253,21 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function shotFrame() {
-  const frameCount = shotMode === 'play' ? SHOT_STEPS : shotMode === 'wave' ? 6 * 120 : 0;
-  if (shotMode === 'play' || shotMode === 'wave' || shotMode === 'over') {
-    const startWave = shotMode === 'play' ? 2 : shotMode === 'wave' ? 5 : 3;
-    startGame(startWave, true);
-    const maxSteps = shotMode === 'over' ? 120 * 90 : frameCount;
-    for (let step = 0; step < maxSteps; step += 1) {
-      // Screenshot controls earn every score and breach through the normal simulation.
-      const fire = shotMode === 'over' ? world.time < 6 : shotMode !== 'play' || world.time >= 5.4;
-      const controls = world.autopilot(STEP, { fire });
-      world.update(STEP, controls, null);
-      handleWorldState();
-      if (world.gameOver) break;
-    }
-    if (shotMode === 'over') screen = 'over';
-    else if (screen === 'banner' && !world.waveCleared && world.bannerTimer <= 0) screen = 'playing';
+  if (Object.hasOwn(SHOT_STEPS, shotMode)) {
+    const requested = Number(params.get('tick'));
+    const ticks = Number.isSafeInteger(requested) && requested > 0
+      ? Math.min(requested, 120 * 600) : SHOT_STEPS[shotMode];
+    const replay = runPhoto(shotMode, shotSeed, ticks);
+    world = replay.world;
+    if (world.gameOver) {
+      saveBestIfNeeded();
+      screen = 'over';
+    } else if (world.waveCleared || world.bannerTimer > 0) {
+      screen = world.upgradeChoices ? 'upgrade' : 'banner';
+      bannerText = world.waveCleared ? 'SWARM CLEARED' : `WAVE ${world.wave}`;
+    } else screen = 'playing';
+    // Read-only diagnostics let the screenshot harness compare browser and Node runs.
+    window.swarmfallPhoto = Object.freeze(replay.state);
   } else {
     screen = 'title';
   }

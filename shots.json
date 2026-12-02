@@ -1,6 +1,6 @@
 [
-  { "name": "1-action.jpg", "query": "?shot=play&seed=42" },
-  { "name": "2-title.jpg", "query": "?shot=title&seed=7" },
-  { "name": "3-wave.jpg", "query": "?shot=wave&seed=12" },
-  { "name": "4-gameover.jpg", "query": "?shot=over&seed=3" }
+  { "name": "1-chaos.jpg", "query": "?shot=chaos&seed=332&tick=24043" },
+  { "name": "2-redzone.jpg", "query": "?shot=redzone&seed=266&tick=22939" },
+  { "name": "3-splitter.jpg", "query": "?shot=splitter&seed=1&tick=13323" },
+  { "name": "4-gameover.jpg", "query": "?shot=gameover&seed=332" }
 ]
