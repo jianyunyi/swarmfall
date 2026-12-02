@@ -7,10 +7,10 @@ const { WIDTH, HEIGHT, WARDEN_Y, RAIL_Y, EMBER_Y } = CONFIG;
 const RED_ZONE_Y = EMBER_Y - CONFIG.RED_ZONE_HEIGHT;
 const FIRE_INTERVAL = CONFIG.FIRE_INTERVAL;
 const KILL_SHAKE_CAP = 5;
-const SCORE_POPUP_STACK_LIMIT = 3;
+const SCORE_POPUP_STACK_LIMIT = 4;
 const SCORE_POPUP_STACK_STEP = 15;
-const SCORE_POPUP_NEAR_X = 90;
-const SCORE_POPUP_NEAR_Y = 24;
+const SCORE_POPUP_HEIGHT = 14;
+const SCORE_POPUP_CHAR_WIDTH = 8.5;
 const TYPE_DATA = Object.fromEntries(Object.entries(CONFIG.ENEMIES).map(([type, data]) => [type, {
   hp: data.hp, points: data.score, radius: data.radius, speed: data.speed, color: data.color,
 }]));
@@ -29,18 +29,37 @@ function moveToward(value, target, amount) {
   return value + Math.sign(target - value) * amount;
 }
 
-function scorePopupY(particles, x, y) {
-  let stackLevel = 0;
+function scorePopupPosition(particles, x, y, text) {
+  const width = text.length * SCORE_POPUP_CHAR_WIDTH;
   const activePopups = particles.filter((particle) => particle.text && particle.life > 0);
-  while (stackLevel < SCORE_POPUP_STACK_LIMIT) {
-    const candidateY = y - stackLevel * SCORE_POPUP_STACK_STEP;
-    const overlaps = activePopups.some((particle) =>
-      Math.abs(particle.x - x) < SCORE_POPUP_NEAR_X &&
-      Math.abs(particle.y - candidateY) < SCORE_POPUP_NEAR_Y);
-    if (!overlaps) break;
-    stackLevel += 1;
+  const collides = (particle, candidateY) => {
+    const otherWidth = particle.popupWidth || particle.text.length * SCORE_POPUP_CHAR_WIDTH;
+    return Math.abs(particle.x - x) < (width + otherWidth) / 2 &&
+      Math.abs(particle.y - candidateY) < SCORE_POPUP_HEIGHT;
+  };
+  const collisionsByLevel = [];
+  for (let level = 0; level < SCORE_POPUP_STACK_LIMIT; level += 1) {
+    const candidateY = y - level * SCORE_POPUP_STACK_STEP;
+    const collisions = activePopups.filter((particle) => collides(particle, candidateY));
+    if (collisions.length === 0) return { y: candidateY, width };
+    collisionsByLevel.push(collisions);
   }
-  return y - stackLevel * SCORE_POPUP_STACK_STEP;
+
+  let oldest;
+  let oldestLevel = 0;
+  for (let level = 0; level < collisionsByLevel.length; level += 1) {
+    for (const particle of collisionsByLevel[level]) {
+      if (!oldest || particle.life < oldest.life) {
+        oldest = particle;
+        oldestLevel = level;
+      }
+    }
+  }
+  if (oldest) {
+    oldest.expiring = true;
+    oldest.life = Math.min(oldest.life, 0.12);
+  }
+  return { y: y - oldestLevel * SCORE_POPUP_STACK_STEP, width };
 }
 
 // Creates a complete run with independently seeded cosmetic and upgrade randomness.
@@ -343,17 +362,19 @@ export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
     }
     world.killFlashes ||= [];
     world.killFlashes.push({ x: moth.x, y: moth.y, life: 0.15, maxLife: 0.15, color: TYPE_DATA[moth.type].color });
-    const scoreLabel = `${redZone ? ' · DANGER ×2' : ''}${world.multiplier > 1 ? ` · CHAIN ×${world.multiplier}` : ''}`;
-    const popupY = scorePopupY(world.particles, moth.x, moth.y);
+    const scoreLabel = redZone ? ' · DANGER ×2' : '';
+    const popupText = `+${points}${scoreLabel}`;
+    const popup = scorePopupPosition(world.particles, moth.x, moth.y, popupText);
     world.particles.push({
       x: moth.x,
-      y: popupY,
+      y: popup.y,
       vx: 0,
       vy: -30,
       life: 1.05,
       maxLife: 1.05,
       color: redZone ? '#FFE0A0' : '#F6EDD8',
-      text: `+${points}${scoreLabel}`,
+      text: popupText,
+      popupWidth: popup.width,
     });
     emit(events, 'kill', { enemyType: moth.type, x: moth.x, y: moth.y, redZone, points, score: world.score });
 
