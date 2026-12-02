@@ -1,0 +1,489 @@
+import { wavePlan, waveCount } from './waves.js';
+
+const WIDTH = 960;
+const HEIGHT = 720;
+const WARDEN_Y = 646;
+const RAIL_Y = 664;
+const EMBER_Y = 676;
+const RED_ZONE_Y = EMBER_Y - 180;
+const FIRE_INTERVAL = 1 / 7;
+const TYPE_DATA = {
+  drifter: { hp: 1, points: 50, radius: 17, speed: 48, color: '#FF4D8D' },
+  diver: { hp: 1, points: 80, radius: 15, speed: 30, color: '#39D0D8' },
+  splitter: { hp: 3, points: 120, radius: 25, speed: 26, color: '#FF4D8D' },
+  mite: { hp: 1, points: 30, radius: 8, speed: 155, color: '#FF4D8D' },
+  bulwark: { hp: 6, points: 200, radius: 27, speed: 17, color: '#8B7CFF' },
+};
+
+function normalizeType(type) {
+  const lower = String(type || 'drifter').toLowerCase();
+  return TYPE_DATA[lower] ? lower : 'drifter';
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function moveToward(value, target, amount) {
+  if (Math.abs(target - value) <= amount) return target;
+  return value + Math.sign(target - value) * amount;
+}
+
+export function createWorld(rng) {
+  if (!rng || typeof rng.next !== 'function') throw new TypeError('createWorld requires a seeded rng');
+
+  const world = {
+    score: 0,
+    lives: 3,
+    wave: 0,
+    combo: 0,
+    comboTimer: 0,
+    multiplier: 1,
+    time: 0,
+    moths: [],
+    bolts: [],
+    particles: [],
+    sparks: [],
+    warden: { x: WIDTH / 2, y: WARDEN_Y, invulnUntil: 0, recoil: 0 },
+    breachFlash: 0,
+    shake: 0,
+    message: '',
+    messageTimer: 0,
+    bannerTimer: 0,
+    tripleUntil: 0,
+    gameOver: false,
+    waveElapsed: 0,
+    waveClearTimer: 0,
+    waveCleared: false,
+    waveTransition: false,
+    stats: { kills: 0, breaches: 0, shotsFired: 0 },
+  };
+
+  let plan = { spawns: [], interval: 1, speedScale: 1 };
+  let spawnIndex = 0;
+  let nextShotAt = 0;
+  let entityId = 1;
+  let lastMouseX = WIDTH / 2;
+  let overSoundPlayed = false;
+
+  function sound(audio, name) {
+    if (audio && typeof audio[name] === 'function') audio[name]();
+  }
+
+  function emit(events, type, detail = {}) {
+    if (!events) return;
+    const event = { type, time: world.time, ...detail };
+    if (typeof events === 'function') events(event);
+    else if (Array.isArray(events)) events.push(event);
+    else if (typeof events[type] === 'function') events[type](event);
+  }
+
+  function updateMultiplier() {
+    world.multiplier = Math.min(8, 1 + Math.floor(world.combo / 6));
+  }
+
+  function burst(x, y, color, count = 12, size = 4, speed = 130) {
+    for (let index = 0; index < count; index += 1) {
+      const angle = rng.range(0, Math.PI * 2);
+      const velocity = rng.range(speed * 0.35, speed);
+      const life = rng.range(0.22, 0.68);
+      world.particles.push({
+        x, y,
+        vx: Math.cos(angle) * velocity,
+        vy: Math.sin(angle) * velocity,
+        life,
+        maxLife: life,
+        size: rng.range(size * 0.55, size * 1.35),
+        color,
+      });
+    }
+  }
+
+  function addMoth(type, x, y, options = {}) {
+    const kind = normalizeType(type);
+    const data = TYPE_DATA[kind];
+    const phase = options.phase ?? rng.range(0, Math.PI * 2);
+    const moth = {
+      id: entityId++,
+      type: kind,
+      x: clamp(x, 24, WIDTH - 24),
+      y,
+      baseX: clamp(x, 24, WIDTH - 24),
+      vx: options.vx ?? 0,
+      vy: options.vy ?? data.speed * plan.speedScale,
+      r: data.radius,
+      hp: options.hp ?? data.hp,
+      maxHp: options.maxHp ?? data.hp,
+      age: 0,
+      phase,
+      hitFlash: 0,
+      mode: kind === 'diver' ? 'fall' : 'fall',
+      modeTimer: kind === 'diver' ? rng.range(0.7, 1.3) : 0,
+      targetX: x,
+      turnTimer: rng.range(0.12, 0.34),
+      sway: options.sway ?? rng.range(18, 42),
+    };
+    if (kind === 'mite') {
+      moth.vx = options.vx ?? rng.range(-70, 70);
+      moth.vy = options.vy ?? rng.range(135, 190) * plan.speedScale;
+      moth.r = 8;
+    }
+    world.moths.push(moth);
+    return moth;
+  }
+
+  function grantSpark() {
+    world.tripleUntil = world.time + 8;
+    world.message = 'TRIPLE SPARK';
+    world.messageTimer = 1.05;
+    burst(world.warden.x, RAIL_Y - 14, '#FFB347', 18, 4, 155);
+    sound(currentAudio, 'spark');
+    emit(currentEvents, 'spark', { x: world.warden.x });
+  }
+
+  // Call startWave for the first wave and after the UI's two-second clear banner.
+  world.startWave = function startWave(number) {
+    const n = Math.max(1, Math.floor(number));
+    world.wave = n;
+    plan = wavePlan(n, rng) || { spawns: [], interval: 1, speedScale: 1 };
+    plan.spawns = Array.isArray(plan.spawns) ? plan.spawns : [];
+    plan.interval = Math.max(0.05, Number(plan.interval) || 1);
+    plan.speedScale = Math.max(0.1, Number(plan.speedScale) || 1);
+    spawnIndex = 0;
+    world.waveElapsed = 0;
+    world.waveClearTimer = 0;
+    world.waveCleared = false;
+    world.waveTransition = true;
+    world.bannerTimer = 2;
+    world.message = `WAVE ${n}`;
+    world.messageTimer = 2;
+    return world;
+  };
+
+  function damageWarden(reason, x, y, audio, events) {
+    // A Diver collision grants a two-second shield. A line breach always costs
+    // a life so that a crossing can never be hidden by the Warden's shield.
+    if (reason !== 'line' && world.time < world.warden.invulnUntil) return false;
+    world.lives = Math.max(0, world.lives - 1);
+    world.warden.invulnUntil = world.time + 2;
+    world.breachFlash = 0.5;
+    world.shake = Math.max(world.shake, 10);
+    world.stats.breaches += reason === 'line' ? 1 : 0;
+    burst(x, y, reason === 'line' ? '#FF7847' : '#39D0D8', 22, 5, 190);
+    sound(audio, reason === 'line' ? 'breach' : 'boom');
+    emit(events, reason === 'line' ? 'breach' : 'wardenHit', { reason, x, y, lives: world.lives });
+    if (world.lives <= 0) {
+      world.gameOver = true;
+      world.message = 'THE LINE HAS FALLEN';
+      world.messageTimer = 4;
+      if (!overSoundPlayed) {
+        sound(audio, 'over');
+        overSoundPlayed = true;
+      }
+      emit(events, 'gameOver', { score: world.score, wave: world.wave });
+    }
+    return true;
+  }
+
+  function fireBolts(audio, events) {
+    const triple = world.time < world.tripleUntil;
+    const offsets = triple ? [-15, 0, 15] : [0];
+    for (const offset of offsets) {
+      const x = clamp(world.warden.x + offset, 8, WIDTH - 8);
+      world.bolts.push({ x, y: WARDEN_Y - 19, px: x, py: WARDEN_Y - 19, vx: offset * 1.15, vy: -760, r: 4 });
+    }
+    world.warden.recoil = 0.1;
+    world.stats.shotsFired += 1;
+    nextShotAt = world.time + FIRE_INTERVAL;
+    sound(audio, 'shoot');
+    emit(events, 'shot', { x: world.warden.x, triple });
+  }
+
+  function killMoth(moth, audio, events) {
+    const index = world.moths.indexOf(moth);
+    if (index < 0) return;
+    world.moths.splice(index, 1);
+    world.stats.kills += 1;
+    const redZone = moth.y >= RED_ZONE_Y;
+    if (redZone) {
+      world.combo += 1;
+      world.comboTimer = 2.5;
+      updateMultiplier();
+    }
+    const base = TYPE_DATA[moth.type].points;
+    world.score += Math.round(base * (redZone ? 2 : 1) * world.multiplier);
+    burst(moth.x, moth.y, TYPE_DATA[moth.type].color, moth.type === 'bulwark' ? 24 : 14, moth.type === 'bulwark' ? 5 : 4, 155);
+    sound(audio, 'boom');
+    emit(events, 'kill', { type: moth.type, x: moth.x, y: moth.y, redZone, score: world.score });
+
+    if (moth.type === 'splitter') {
+      addMoth('mite', moth.x - 12, moth.y, { vx: -90, vy: 170 });
+      addMoth('mite', moth.x + 12, moth.y, { vx: 90, vy: 170 });
+      burst(moth.x, moth.y, '#F6EDD8', 10, 3, 125);
+    }
+    if (rng.next() < 0.08) {
+      world.sparks.push({
+        x: moth.x,
+        y: moth.y,
+        age: 0,
+        phase: rng.range(0, Math.PI * 2),
+        vx: rng.range(-28, 28),
+        vy: rng.range(70, 108),
+      });
+      emit(events, 'sparkDrop', { x: moth.x, y: moth.y });
+    }
+  }
+
+  function hitMoth(moth, audio, events) {
+    moth.hp -= 1;
+    moth.hitFlash = 0.16;
+    burst(moth.x, moth.y, moth.type === 'bulwark' ? '#F6EDD8' : '#FFB347', 5, 2.4, 75);
+    sound(audio, 'hit');
+    emit(events, 'hit', { type: moth.type, hp: moth.hp, x: moth.x, y: moth.y });
+    if (moth.hp <= 0) killMoth(moth, audio, events);
+  }
+
+  function updateMoth(moth, dt) {
+    moth.age += dt;
+    moth.hitFlash = Math.max(0, moth.hitFlash - dt);
+    const speed = TYPE_DATA[moth.type].speed * plan.speedScale;
+    if (moth.type === 'drifter') {
+      moth.y += speed * dt;
+      moth.x = clamp(moth.baseX + Math.sin(moth.age * 2.7 + moth.phase) * moth.sway, 20, WIDTH - 20);
+    } else if (moth.type === 'diver') {
+      if (moth.mode === 'fall') {
+        moth.y += speed * dt;
+        moth.x = clamp(moth.baseX + Math.sin(moth.age * 1.9 + moth.phase) * 9, 20, WIDTH - 20);
+        moth.modeTimer -= dt;
+        if (moth.modeTimer <= 0) {
+          moth.mode = 'telegraph';
+          moth.modeTimer = 0.62;
+        }
+      } else if (moth.mode === 'telegraph') {
+        moth.y += speed * 0.45 * dt;
+        moth.modeTimer -= dt;
+        if (moth.modeTimer <= 0) {
+          moth.mode = 'dive';
+          moth.targetX = world.warden.x;
+          moth.vy = 250 * plan.speedScale;
+          moth.vx = clamp((moth.targetX - moth.x) * 1.6, -260, 260);
+          moth.modeTimer = 1.1;
+        }
+      } else {
+        moth.x = clamp(moth.x + moth.vx * dt, 14, WIDTH - 14);
+        moth.y += moth.vy * dt;
+        moth.modeTimer -= dt;
+        moth.vx = moveToward(moth.vx, clamp((moth.targetX - moth.x) * 1.5, -300, 300), 120 * dt);
+      }
+    } else if (moth.type === 'mite') {
+      moth.turnTimer -= dt;
+      if (moth.turnTimer <= 0) {
+        moth.turnTimer = rng.range(0.12, 0.3);
+        moth.vx = clamp(moth.vx + rng.range(-110, 110), -190, 190);
+      }
+      moth.x = clamp(moth.x + moth.vx * dt, 10, WIDTH - 10);
+      if (moth.x <= 10 || moth.x >= WIDTH - 10) moth.vx *= -0.75;
+      moth.y += moth.vy * dt;
+    } else {
+      const sway = moth.type === 'splitter' ? 10 : 5;
+      moth.y += speed * dt;
+      moth.x = clamp(moth.baseX + Math.sin(moth.age * 1.2 + moth.phase) * sway, 24, WIDTH - 24);
+    }
+  }
+
+  function update(dt, input = {}, audio, events) {
+    const step = Math.max(0, Math.min(0.1, Number(dt) || 0));
+    if (step === 0) return world;
+    world.time += step;
+    world.breachFlash = Math.max(0, world.breachFlash - step);
+    world.shake = Math.max(0, world.shake - 28 * step);
+    world.warden.recoil = Math.max(0, world.warden.recoil - step);
+    world.messageTimer = Math.max(0, world.messageTimer - step);
+    if (world.messageTimer === 0 && world.waveClearTimer === 0) world.message = '';
+    currentAudio = audio;
+    currentEvents = events;
+
+    if (world.comboTimer > 0) {
+      world.comboTimer = Math.max(0, world.comboTimer - step);
+      if (world.comboTimer === 0) {
+        world.combo = 0;
+        updateMultiplier();
+      }
+    }
+
+    const mouse = input.mouse || { x: world.warden.x, y: 0, down: false };
+    const mouseX = Number.isFinite(mouse.x) ? mouse.x : world.warden.x;
+    const mouseSteered = Boolean(input.autopilot || input.mouseMoved || Math.abs(mouseX - lastMouseX) > 0.01);
+    lastMouseX = mouseX;
+    if (mouseSteered) {
+      world.warden.x = moveToward(world.warden.x, clamp(mouseX, 30, 930), 520 * step);
+    } else {
+      const keys = input.keys || new Set();
+      const left = keys.has?.('ArrowLeft') || keys.has?.('KeyA') || input.left;
+      const right = keys.has?.('ArrowRight') || keys.has?.('KeyD') || input.right;
+      world.warden.x = clamp(world.warden.x + ((right ? 1 : 0) - (left ? 1 : 0)) * 520 * step, 30, 930);
+    }
+
+    if (world.gameOver) {
+      updateParticles(step);
+      return world;
+    }
+
+    // Wave banners pause incoming spawns for two seconds; the world clock still advances.
+    let activeStep = step;
+    if (world.bannerTimer > 0) {
+      const bannerStep = Math.min(world.bannerTimer, activeStep);
+      world.bannerTimer = Math.max(0, world.bannerTimer - bannerStep);
+      activeStep -= bannerStep;
+      if (world.bannerTimer === 0) {
+        world.waveTransition = false;
+        sound(audio, 'wave');
+        emit(events, 'waveStart', { wave: world.wave });
+      }
+    }
+
+    if (activeStep > 0 && !world.waveCleared) {
+      world.waveElapsed += activeStep;
+      while (spawnIndex < plan.spawns.length && Number(plan.spawns[spawnIndex].at) <= world.waveElapsed) {
+        const spawn = plan.spawns[spawnIndex++];
+        addMoth(spawn.type, clamp(Number(spawn.x) || rng.range(40, 920), 40, 920), -24);
+      }
+    }
+
+    const keys = input.keys || new Set();
+    const firing = Boolean(input.fire || keys.has?.('Space') || mouse.down);
+    if (firing && world.time + 1e-9 >= nextShotAt) fireBolts(audio, events);
+
+    for (const moth of [...world.moths]) updateMoth(moth, step);
+
+    // Bolts travel upward and are consumed by the first body they touch.
+    for (let boltIndex = world.bolts.length - 1; boltIndex >= 0; boltIndex -= 1) {
+      const bolt = world.bolts[boltIndex];
+      bolt.px = bolt.x;
+      bolt.py = bolt.y;
+      bolt.x += bolt.vx * step;
+      bolt.y += bolt.vy * step;
+      if (bolt.y < -12 || bolt.x < -12 || bolt.x > WIDTH + 12) {
+        world.bolts.splice(boltIndex, 1);
+        continue;
+      }
+      let struck = false;
+      for (const moth of [...world.moths]) {
+        const dx = bolt.x - moth.x;
+        const dy = bolt.y - moth.y;
+        const radius = moth.r + bolt.r;
+        if (dx * dx + dy * dy <= radius * radius) {
+          world.bolts.splice(boltIndex, 1);
+          hitMoth(moth, audio, events);
+          struck = true;
+          break;
+        }
+      }
+      if (struck) continue;
+      for (let sparkIndex = world.sparks.length - 1; sparkIndex >= 0; sparkIndex -= 1) {
+        const spark = world.sparks[sparkIndex];
+        const dx = bolt.x - spark.x;
+        const dy = bolt.y - spark.y;
+        if (dx * dx + dy * dy <= 16 * 16) {
+          world.bolts.splice(boltIndex, 1);
+          world.sparks.splice(sparkIndex, 1);
+          grantSpark();
+          struck = true;
+          break;
+        }
+      }
+    }
+
+    for (const spark of [...world.sparks]) {
+      spark.age += step;
+      spark.x = clamp(spark.x + (spark.vx + Math.sin(spark.age * 4 + spark.phase) * 16) * step, 12, WIDTH - 12);
+      spark.y += spark.vy * step;
+      if (spark.y >= RAIL_Y) {
+        world.sparks.splice(world.sparks.indexOf(spark), 1);
+        grantSpark();
+      } else if (spark.age > 12) {
+        world.sparks.splice(world.sparks.indexOf(spark), 1);
+      }
+    }
+
+    for (const moth of [...world.moths]) {
+      // A Diver is a direct threat to the Warden before it can cross the line.
+      if (moth.type === 'diver' && moth.mode === 'dive' && Math.abs(moth.x - world.warden.x) < moth.r + 19 && Math.abs(moth.y - WARDEN_Y) < moth.r + 16) {
+        world.moths.splice(world.moths.indexOf(moth), 1);
+        burst(moth.x, moth.y, '#39D0D8', 18, 4, 165);
+        damageWarden('diver', moth.x, moth.y, audio, events);
+        continue;
+      }
+      if (moth.y + moth.r >= EMBER_Y) {
+        world.moths.splice(world.moths.indexOf(moth), 1);
+        burst(moth.x, EMBER_Y, '#FF7847', 20, 4.5, 175);
+        damageWarden('line', moth.x, EMBER_Y, audio, events);
+      }
+    }
+
+    updateParticles(step);
+    world.bolts = world.bolts.filter((bolt) => bolt.y > -20);
+
+    if (activeStep > 0 && !world.waveCleared && spawnIndex >= plan.spawns.length && world.moths.length === 0) {
+      world.waveCleared = true;
+      world.waveClearTimer = 2;
+      world.message = 'SWARM CLEARED';
+      world.messageTimer = 2;
+      emit(events, 'waveClear', { wave: world.wave });
+    } else if (world.waveCleared && !world.gameOver) {
+      world.waveClearTimer = Math.max(0, world.waveClearTimer - step);
+      // The main loop owns the clear banner and starts the next wave afterward.
+    }
+    return world;
+  }
+
+  function updateParticles(dt) {
+    for (const particle of world.particles) {
+      particle.life -= dt;
+      particle.x += particle.vx * dt;
+      particle.y += particle.vy * dt;
+      particle.vx *= Math.max(0, 1 - 1.8 * dt);
+      particle.vy += 45 * dt;
+    }
+    world.particles = world.particles.filter((particle) => particle.life > 0);
+  }
+
+  // Produces an input-shaped control object for deterministic attract and screenshot runs.
+  // Pass it to update() on the same simulation step; firing is enabled only when aligned.
+  world.autopilot = function autopilot(dt, options = {}) {
+    const active = world.moths.filter((moth) => moth.y < EMBER_Y);
+    let target = WIDTH / 2;
+    if (active.length) {
+      active.sort((a, b) => b.y - a.y);
+      const threat = active[0];
+      target = threat.mode === 'dive' ? threat.targetX : threat.x;
+      target = clamp(target, 30, 930);
+    }
+    const alignment = Math.abs(world.warden.x - target) <= 32;
+    const shouldFire = options.fire !== false && active.length > 0 && alignment;
+    return {
+      autopilot: true,
+      mouseMoved: true,
+      mouse: { x: target, y: 0, down: false },
+      keys: new Set(),
+      fire: shouldFire,
+    };
+  };
+
+  // Useful to scripted demos that need a visible loss without fabricating internal state.
+  world.letBreach = function letBreach(x = world.warden.x) {
+    world.moths.push({
+      id: entityId++, type: 'drifter', x, y: EMBER_Y - 12, baseX: x, vx: 0, vy: 30,
+      r: 17, hp: 1, maxHp: 1, age: 0, phase: 0, hitFlash: 0, mode: 'fall', modeTimer: 0,
+      targetX: x, turnTimer: 1, sway: 0,
+    });
+  };
+
+  // Keep optional callbacks scoped to the current update, avoiding ambient event state.
+  let currentAudio;
+  let currentEvents;
+  world.update = update;
+  world.waveCount = waveCount;
+  world.constants = { width: WIDTH, height: HEIGHT, wardenY: WARDEN_Y, railY: RAIL_Y, emberY: EMBER_Y, redZoneY: RED_ZONE_Y };
+  return world;
+}
