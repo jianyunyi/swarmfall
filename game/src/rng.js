@@ -10,7 +10,8 @@ export function hashSeed(value) {
 }
 
 export function createRng(seed = Date.now()) {
-  let state = typeof seed === 'number' ? seed >>> 0 : hashSeed(seed);
+  const rootSeed = typeof seed === 'number' ? seed >>> 0 : hashSeed(seed);
+  let state = rootSeed;
 
   function next() {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -22,6 +23,9 @@ export function createRng(seed = Date.now()) {
 
   return {
     next,
+    fork(label) {
+      return createRng(hashSeed(`${rootSeed}:${String(label)}`));
+    },
     range(min, max) {
       return min + (max - min) * next();
     },

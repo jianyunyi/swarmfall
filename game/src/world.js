@@ -1,4 +1,5 @@
 import { wavePlan, waveCount } from './waves.js';
+import { createRng } from './rng.js';
 
 const WIDTH = 960;
 const HEIGHT = 720;
@@ -29,8 +30,10 @@ function moveToward(value, target, amount) {
   return value + Math.sign(target - value) * amount;
 }
 
-export function createWorld(rng, { spawnIntervalScale = 1 } = {}) {
+export function createWorld(rng, { spawnIntervalScale = 1, cosmeticRng } = {}) {
   if (!rng || typeof rng.next !== 'function') throw new TypeError('createWorld requires a seeded rng');
+  const effectsRng = cosmeticRng || rng.fork?.('cosmetic') || createRng(0xC05E71C);
+  if (typeof effectsRng.next !== 'function') throw new TypeError('cosmeticRng must provide next()');
 
   const world = {
     score: 0,
@@ -72,7 +75,7 @@ export function createWorld(rng, { spawnIntervalScale = 1 } = {}) {
 
   function emit(events, type, detail = {}) {
     if (!events) return;
-    const event = { type, time: world.time, ...detail };
+    const event = { ...detail, type, time: world.time };
     if (typeof events === 'function') events(event);
     else if (Array.isArray(events)) events.push(event);
     else if (typeof events[type] === 'function') events[type](event);
@@ -84,16 +87,16 @@ export function createWorld(rng, { spawnIntervalScale = 1 } = {}) {
 
   function burst(x, y, color, count = 12, size = 4, speed = 130) {
     for (let index = 0; index < count; index += 1) {
-      const angle = rng.range(0, Math.PI * 2);
-      const velocity = rng.range(speed * 0.35, speed);
-      const life = rng.range(0.22, 0.68);
+      const angle = effectsRng.range(0, Math.PI * 2);
+      const velocity = effectsRng.range(speed * 0.35, speed);
+      const life = effectsRng.range(0.22, 0.68);
       world.particles.push({
         x, y,
         vx: Math.cos(angle) * velocity,
         vy: Math.sin(angle) * velocity,
         life,
         maxLife: life,
-        size: rng.range(size * 0.55, size * 1.35),
+        size: effectsRng.range(size * 0.55, size * 1.35),
         color,
       });
     }
@@ -221,7 +224,7 @@ export function createWorld(rng, { spawnIntervalScale = 1 } = {}) {
     world.score += Math.round(base * (redZone ? 2 : 1) * world.multiplier);
     burst(moth.x, moth.y, TYPE_DATA[moth.type].color, moth.type === 'bulwark' ? 24 : 14, moth.type === 'bulwark' ? 5 : 4, 155);
     sound(audio, 'boom');
-    emit(events, 'kill', { type: moth.type, x: moth.x, y: moth.y, redZone, score: world.score });
+    emit(events, 'kill', { enemyType: moth.type, x: moth.x, y: moth.y, redZone, score: world.score });
 
     if (moth.type === 'splitter') {
       addMoth('mite', moth.x - 12, moth.y, { vx: -90, vy: 170 });
@@ -246,7 +249,7 @@ export function createWorld(rng, { spawnIntervalScale = 1 } = {}) {
     moth.hitFlash = 0.16;
     burst(moth.x, moth.y, moth.type === 'bulwark' ? '#F6EDD8' : '#FFB347', 5, 2.4, 75);
     sound(audio, 'hit');
-    emit(events, 'hit', { type: moth.type, hp: moth.hp, x: moth.x, y: moth.y });
+    emit(events, 'hit', { enemyType: moth.type, hp: moth.hp, x: moth.x, y: moth.y });
     if (moth.hp <= 0) killMoth(moth, audio, events);
   }
 
