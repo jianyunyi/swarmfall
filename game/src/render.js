@@ -102,6 +102,7 @@ function iColor(star) {
 }
 
 function drawDangerZone(ctx, time) {
+  ctx.save();
   const danger = ctx.createLinearGradient(0, RED_TOP, 0, EMBER_Y);
   danger.addColorStop(0, 'rgba(255,120,71,0.035)');
   danger.addColorStop(0.48, 'rgba(255,87,62,0.09)');
@@ -127,6 +128,8 @@ function drawDangerZone(ctx, time) {
   ctx.fillText('DANGER ZONE · KILLS ×2', 20, RED_TOP + 18);
   ctx.fillStyle = 'rgba(255,120,71,0.78)';
   ctx.fillText('LETHAL EMBER LINE', 20, EMBER_Y + 18);
+  ctx.letterSpacing = '0px';
+  ctx.restore();
 }
 
 function drawRail(ctx, time) {
@@ -158,14 +161,16 @@ function mothColor(type) {
 }
 
 function fillWing(ctx, redZone) {
-  if (redZone) {
-    ctx.save();
-    ctx.strokeStyle = '#FF4E46'; ctx.lineWidth = 3;
-    glow(ctx, '#FF4E46', 8);
-    ctx.stroke();
-    ctx.restore();
-  }
   ctx.fill();
+  ctx.save();
+  ctx.strokeStyle = redZone ? 'rgba(255,88,78,0.95)' : 'rgba(255,229,210,0.58)';
+  ctx.lineWidth = redZone ? 1.8 : 1;
+  if (redZone) {
+    glow(ctx, '#FF4E46', 5);
+  }
+  ctx.stroke();
+  clearGlow(ctx);
+  ctx.restore();
 }
 
 function drawMoth(ctx, moth, time) {
@@ -182,7 +187,7 @@ function drawMoth(ctx, moth, time) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(type === 'diver' ? -0.1 : Math.sin((moth.phase || 0) + time * 0.5) * 0.035);
-  glow(ctx, base, type === 'bulwark' ? 17 : 12);
+  glow(ctx, base, type === 'bulwark' ? 9 : type === 'mite' ? 3 : 5);
 
   if (type === 'drifter') {
     // Two soft crescent wings cradle the single luminous body.
@@ -205,9 +210,9 @@ function drawMoth(ctx, moth, time) {
     ctx.beginPath(); ctx.moveTo(-r * 0.1, -r * 0.45); ctx.quadraticCurveTo(-r * 0.55, -r * 1.1, -r * 0.78, -r * 0.86); ctx.moveTo(r * 0.1, -r * 0.45); ctx.quadraticCurveTo(r * 0.55, -r * 1.1, r * 0.78, -r * 0.86); ctx.stroke();
   } else if (type === 'diver') {
     ctx.fillStyle = hit ? '#FFF4E0' : '#1E9CA9';
-    ctx.beginPath(); ctx.moveTo(0, r * 1.22); ctx.lineTo(-r * 1.45, -r * 0.04); ctx.quadraticCurveTo(-r * 0.72, -r * 0.08, -r * 0.2, -r * 0.65); ctx.lineTo(0, -r * 0.39); ctx.lineTo(r * 0.2, -r * 0.65); ctx.quadraticCurveTo(r * 0.72, -r * 0.08, r * 1.45, -r * 0.04); ctx.closePath(); fillWing(ctx, redZone);
+    ctx.beginPath(); ctx.moveTo(0, r * 1.52); ctx.lineTo(-r * 1.45, -r * 0.04); ctx.quadraticCurveTo(-r * 0.72, -r * 0.08, -r * 0.2, -r * 0.65); ctx.lineTo(0, -r * 0.39); ctx.lineTo(r * 0.2, -r * 0.65); ctx.quadraticCurveTo(r * 0.72, -r * 0.08, r * 1.45, -r * 0.04); ctx.closePath(); fillWing(ctx, redZone);
     ctx.fillStyle = body;
-    ctx.beginPath(); ctx.moveTo(0, r * 1.1); ctx.quadraticCurveTo(-r * 0.36, r * 0.28, -r * 0.25, -r * 0.62); ctx.quadraticCurveTo(0, -r, r * 0.25, -r * 0.62); ctx.quadraticCurveTo(r * 0.36, r * 0.28, 0, r * 1.1); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, r * 1.42); ctx.quadraticCurveTo(-r * 0.36, r * 0.28, -r * 0.25, -r * 0.62); ctx.quadraticCurveTo(0, -r, r * 0.25, -r * 0.62); ctx.quadraticCurveTo(r * 0.36, r * 0.28, 0, r * 1.42); ctx.fill();
     ctx.fillStyle = '#E9FFFF'; ctx.fillRect(-r * 0.1, -r * 0.38, r * 0.2, r * 0.25);
     if (moth.mode === 'telegraph') {
       const pulse = 0.55 + 0.45 * Math.sin(time * 20 + (moth.phase || 0));
@@ -218,6 +223,9 @@ function drawMoth(ctx, moth, time) {
     }
   } else if (type === 'splitter') {
     ctx.fillStyle = hit ? '#FFF4E0' : '#C52C75';
+    ctx.strokeStyle = 'rgba(255,218,231,0.72)';
+    ctx.lineWidth = Math.max(1, r * 0.09);
+    ctx.beginPath(); ctx.moveTo(0, r * 0.25); ctx.lineTo(-r * 0.38, r * 0.98); ctx.moveTo(0, r * 0.25); ctx.lineTo(r * 0.38, r * 0.98); ctx.stroke();
     for (const side of [-1, 1]) {
       ctx.beginPath();
       ctx.moveTo(side * r * 0.12, -r * 0.18);
@@ -230,6 +238,8 @@ function drawMoth(ctx, moth, time) {
     ctx.beginPath(); ctx.ellipse(r * 0.34, 0, r * 0.4, r * 0.5, 0.2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.ellipse(0, 0, r * 0.24, r * 0.67, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(83,20,58,0.72)'; ctx.lineWidth = Math.max(1, r * 0.08);
+    ctx.beginPath(); ctx.moveTo(-r * 0.2, -r * 0.1); ctx.lineTo(r * 0.2, -r * 0.1); ctx.moveTo(-r * 0.2, r * 0.2); ctx.lineTo(r * 0.2, r * 0.2); ctx.stroke();
     ctx.fillStyle = '#FFF3DC';
     ctx.beginPath(); ctx.arc(0, -r * 0.1, r * 0.11, 0, Math.PI * 2); ctx.fill();
   } else if (type === 'mite') {
@@ -251,13 +261,22 @@ function drawMoth(ctx, moth, time) {
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.ellipse(0, 0, r * 0.72, r * 0.7, 0, 0, Math.PI * 2); ctx.fill();
     // Armoured shell arc and segmented plates.
-    ctx.strokeStyle = '#D5CFFF'; ctx.lineWidth = Math.max(2, r * 0.11);
+    ctx.strokeStyle = '#D5CFFF'; ctx.lineWidth = Math.max(1.5, r * 0.08);
     ctx.beginPath(); ctx.arc(0, 0, r * 0.67, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
-    ctx.strokeStyle = 'rgba(31,25,89,0.55)'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(-r * 0.38, -r * 0.45); ctx.lineTo(-r * 0.24, r * 0.48); ctx.moveTo(0, -r * 0.65); ctx.lineTo(0, r * 0.61); ctx.moveTo(r * 0.38, -r * 0.45); ctx.lineTo(r * 0.24, r * 0.48); ctx.stroke();
+    const shellHp = Math.max(0, Math.min(moth.maxHp || 6, moth.hp || 0));
+    for (let plate = 0; plate < 6; plate += 1) {
+      const px = (plate - 2.5) * r * 0.42;
+      const py = -r * 0.48 + Math.abs(plate - 2.5) * r * 0.055;
+      ctx.fillStyle = plate < shellHp ? '#BDB4FF' : 'rgba(31,25,89,0.72)';
+      ctx.strokeStyle = plate < shellHp ? '#F0EDFF' : 'rgba(213,207,255,0.2)';
+      ctx.lineWidth = 1;
+      roundedRect(ctx, px - r * 0.16, py - r * 0.09, r * 0.32, r * 0.18, r * 0.04);
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.fillStyle = '#E9E4FF';
     ctx.beginPath(); ctx.ellipse(0, -r * 0.08, r * 0.25, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-    const hp = Math.max(0, Math.min(moth.maxHp || 6, moth.hp || 0));
+    const hp = shellHp;
     for (let i = 0; i < (moth.maxHp || 6); i += 1) {
       const px = (i - ((moth.maxHp || 6) - 1) / 2) * 7;
       ctx.fillStyle = i < hp ? '#E9E4FF' : 'rgba(233,228,255,0.22)';
@@ -473,6 +492,17 @@ function drawHud(ctx, world, ui) {
   ctx.restore();
 }
 
+function drawHudBacking(ctx) {
+  ctx.save();
+  const backing = ctx.createLinearGradient(0, 0, 0, 132);
+  backing.addColorStop(0, 'rgba(5,8,22,0.9)');
+  backing.addColorStop(0.58, 'rgba(5,8,22,0.72)');
+  backing.addColorStop(1, 'rgba(5,8,22,0)');
+  ctx.fillStyle = backing;
+  ctx.fillRect(0, 0, W, 132);
+  ctx.restore();
+}
+
 function drawTitle(ctx, world, ui) {
   ctx.fillStyle = 'rgba(7,10,26,0.76)'; ctx.fillRect(0, 0, W, H);
   const beam = ctx.createRadialGradient(W / 2, 315, 20, W / 2, 315, 430);
@@ -488,7 +518,7 @@ function drawTitle(ctx, world, ui) {
   clearGlow(ctx);
   ctx.fillStyle = C.ember; ctx.font = '800 15px Trebuchet MS, sans-serif'; ctx.letterSpacing = '0.28em';
   ctx.fillText('HOLD THE EMBER LINE', W / 2, 247);
-  ctx.letterSpacing = '0';
+  ctx.letterSpacing = '0px';
 
   // A framed miniature of the encounter: swarm above, Warden below.
   ctx.save();
@@ -523,7 +553,7 @@ function drawBanner(ctx, world, ui) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = 'rgba(255,179,71,0.22)'; ctx.font = '800 12px Trebuchet MS, sans-serif'; ctx.letterSpacing = '0.32em';
   ctx.fillText('THE WATCH CONTINUES', W / 2, 286);
-  ctx.letterSpacing = '0'; glow(ctx, C.hot, 20);
+  ctx.letterSpacing = '0px'; glow(ctx, C.hot, 20);
   ctx.fillStyle = C.cream; ctx.font = '900 64px Trebuchet MS, sans-serif'; ctx.fillText(text, W / 2, 354);
   clearGlow(ctx);
   ctx.fillStyle = C.ember; ctx.font = '700 13px Trebuchet MS, sans-serif';
@@ -544,7 +574,7 @@ function drawGameOver(ctx, world, ui) {
   ctx.fillStyle = ember; ctx.fillRect(0, 80, W, 570);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillStyle = C.hot; ctx.font = '800 13px Trebuchet MS, sans-serif'; ctx.letterSpacing = '0.26em';
-  ctx.fillText('LAST LIGHT EXTINGUISHED', W / 2, 233); ctx.letterSpacing = '0';
+  ctx.fillText('LAST LIGHT EXTINGUISHED', W / 2, 233); ctx.letterSpacing = '0px';
   ctx.fillStyle = C.cream; ctx.font = '900 48px Trebuchet MS, sans-serif';
   ctx.fillText('THE LINE HAS FALLEN', W / 2, 300);
   ctx.fillStyle = C.ember; ctx.font = '900 50px Trebuchet MS, sans-serif';
@@ -585,12 +615,12 @@ export function createRenderer(ctx) {
     drawSplitEffects(ctx, world.splitEffects);
     drawParticles(ctx, world.particles);
     ctx.restore();
-    drawHud(ctx, world, ui);
-
     if ((world.breachFlash || 0) > 0 && ui.screen !== 'title') {
       ctx.fillStyle = `rgba(255,65,58,${Math.min(0.3, world.breachFlash * 0.11)})`;
       ctx.fillRect(0, 0, W, H);
     }
+    drawHudBacking(ctx);
+    drawHud(ctx, world, ui);
 
     if (ui.screen === 'title') drawTitle(ctx, world, ui);
     else if (ui.screen === 'banner') drawBanner(ctx, world, ui);
