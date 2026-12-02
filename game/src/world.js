@@ -29,7 +29,7 @@ function moveToward(value, target, amount) {
   return value + Math.sign(target - value) * amount;
 }
 
-export function createWorld(rng) {
+export function createWorld(rng, { spawnIntervalScale = 1 } = {}) {
   if (!rng || typeof rng.next !== 'function') throw new TypeError('createWorld requires a seeded rng');
 
   const world = {
@@ -149,6 +149,12 @@ export function createWorld(rng) {
     plan.spawns = Array.isArray(plan.spawns) ? plan.spawns : [];
     plan.interval = Math.max(0.05, Number(plan.interval) || 1);
     plan.speedScale = Math.max(0.1, Number(plan.speedScale) || 1);
+    if (n === 1) plan.speedScale *= 0.85;
+    if (spawnIntervalScale !== 1) {
+      const scale = Math.max(0.05, Number(spawnIntervalScale) || 1);
+      plan.spawns = plan.spawns.map((spawn) => ({ ...spawn, at: spawn.at * scale }));
+      plan.interval *= scale;
+    }
     spawnIndex = 0;
     world.waveElapsed = 0;
     world.waveClearTimer = 0;
@@ -190,7 +196,8 @@ export function createWorld(rng) {
     const offsets = triple ? [-15, 0, 15] : [0];
     for (const offset of offsets) {
       const x = clamp(world.warden.x + offset, 8, WIDTH - 8);
-      world.bolts.push({ x, y: WARDEN_Y - 19, px: x, py: WARDEN_Y - 19, vx: offset * 1.15, vy: -760, r: 4 });
+      const angle = Math.sign(offset) * 0.09;
+      world.bolts.push({ x, y: WARDEN_Y - 19, px: x, py: WARDEN_Y - 19, vx: Math.sin(angle) * 760, vy: -Math.cos(angle) * 760, r: 4 });
     }
     world.warden.recoil = 0.1;
     world.stats.shotsFired += 1;

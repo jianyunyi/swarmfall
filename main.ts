@@ -176,6 +176,19 @@ function run(): void {
   try {
     const dossier = buildDossier(outputDir, CAPS);
     writeFileSync(join(outputDir, 'dossier.json'), dossier);
+    if (process.argv.includes('--verify')) {
+      const written = readFileSync(join(outputDir, 'dossier.json'));
+      const rebuilt = buildDossier(outputDir, CAPS);
+      let offset = 0;
+      while (offset < written.length && offset < rebuilt.length && written[offset] === rebuilt[offset]) offset += 1;
+      if (offset !== written.length || offset !== rebuilt.length) {
+        process.stdout.write(`verify: first differing byte offset ${offset}\n`);
+        process.exitCode = 1;
+        return;
+      }
+      process.stdout.write('verify: dossier matches\n');
+      process.exitCode = 0;
+    }
   } catch (error) {
     if (error instanceof DossierError) {
       printRefusal(error);

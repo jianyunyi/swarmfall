@@ -155,6 +155,17 @@ function mothColor(type) {
   return C.moth;
 }
 
+function fillWing(ctx, redZone) {
+  if (redZone) {
+    ctx.save();
+    ctx.strokeStyle = '#FF4E46'; ctx.lineWidth = 3;
+    glow(ctx, '#FF4E46', 8);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.fill();
+}
+
 function drawMoth(ctx, moth, time) {
   const type = moth.type || 'drifter';
   const x = moth.x || 0;
@@ -164,6 +175,7 @@ function drawMoth(ctx, moth, time) {
   const base = mothColor(type);
   const hit = (moth.hitFlash || 0) > 0;
   const body = hit ? C.cream : base;
+  const redZone = y >= RED_TOP;
 
   ctx.save();
   ctx.translate(x, y);
@@ -177,12 +189,12 @@ function drawMoth(ctx, moth, time) {
     ctx.moveTo(-r * 0.3, -r * 0.08);
     ctx.quadraticCurveTo(-r * (1.22 + flap), -r * 1.12, -r * 1.45, -r * 0.12);
     ctx.quadraticCurveTo(-r * 1.22, r * 0.86, -r * 0.22, r * 0.48);
-    ctx.closePath(); ctx.fill();
+    ctx.closePath(); fillWing(ctx, redZone);
     ctx.beginPath();
     ctx.moveTo(r * 0.3, -r * 0.08);
     ctx.quadraticCurveTo(r * (1.22 + flap), -r * 1.12, r * 1.45, -r * 0.12);
     ctx.quadraticCurveTo(r * 1.22, r * 0.86, r * 0.22, r * 0.48);
-    ctx.closePath(); ctx.fill();
+    ctx.closePath(); fillWing(ctx, redZone);
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.ellipse(0, 0, r * 0.43, r * 0.7, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#FFE8C8';
@@ -191,7 +203,7 @@ function drawMoth(ctx, moth, time) {
     ctx.beginPath(); ctx.moveTo(-r * 0.1, -r * 0.45); ctx.quadraticCurveTo(-r * 0.55, -r * 1.1, -r * 0.78, -r * 0.86); ctx.moveTo(r * 0.1, -r * 0.45); ctx.quadraticCurveTo(r * 0.55, -r * 1.1, r * 0.78, -r * 0.86); ctx.stroke();
   } else if (type === 'diver') {
     ctx.fillStyle = hit ? '#FFF4E0' : '#1E9CA9';
-    ctx.beginPath(); ctx.moveTo(0, r * 1.22); ctx.lineTo(-r * 1.45, -r * 0.04); ctx.quadraticCurveTo(-r * 0.72, -r * 0.08, -r * 0.2, -r * 0.65); ctx.lineTo(0, -r * 0.39); ctx.lineTo(r * 0.2, -r * 0.65); ctx.quadraticCurveTo(r * 0.72, -r * 0.08, r * 1.45, -r * 0.04); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, r * 1.22); ctx.lineTo(-r * 1.45, -r * 0.04); ctx.quadraticCurveTo(-r * 0.72, -r * 0.08, -r * 0.2, -r * 0.65); ctx.lineTo(0, -r * 0.39); ctx.lineTo(r * 0.2, -r * 0.65); ctx.quadraticCurveTo(r * 0.72, -r * 0.08, r * 1.45, -r * 0.04); ctx.closePath(); fillWing(ctx, redZone);
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.moveTo(0, r * 1.1); ctx.quadraticCurveTo(-r * 0.36, r * 0.28, -r * 0.25, -r * 0.62); ctx.quadraticCurveTo(0, -r, r * 0.25, -r * 0.62); ctx.quadraticCurveTo(r * 0.36, r * 0.28, 0, r * 1.1); ctx.fill();
     ctx.fillStyle = '#E9FFFF'; ctx.fillRect(-r * 0.1, -r * 0.38, r * 0.2, r * 0.25);
@@ -209,7 +221,7 @@ function drawMoth(ctx, moth, time) {
       ctx.moveTo(side * r * 0.12, -r * 0.18);
       ctx.quadraticCurveTo(side * r * 1.22, -r * 1.12, side * r * 1.13, -r * 0.02);
       ctx.quadraticCurveTo(side * r * 1.04, r * 0.74, side * r * 0.16, r * 0.38);
-      ctx.closePath(); ctx.fill();
+      ctx.closePath(); fillWing(ctx, redZone);
     }
     ctx.fillStyle = '#F3C5B7';
     ctx.beginPath(); ctx.ellipse(-r * 0.34, 0, r * 0.4, r * 0.5, -0.2, 0, Math.PI * 2); ctx.fill();
@@ -220,7 +232,7 @@ function drawMoth(ctx, moth, time) {
     ctx.beginPath(); ctx.arc(0, -r * 0.1, r * 0.11, 0, Math.PI * 2); ctx.fill();
   } else if (type === 'mite') {
     ctx.fillStyle = hit ? '#FFF4E0' : '#E43C83';
-    ctx.beginPath(); ctx.moveTo(0, r * 1.06); ctx.lineTo(-r * 1.2, -r * 0.48); ctx.lineTo(-r * 0.18, -r * 0.22); ctx.lineTo(0, -r * 0.85); ctx.lineTo(r * 0.18, -r * 0.22); ctx.lineTo(r * 1.2, -r * 0.48); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, r * 1.06); ctx.lineTo(-r * 1.2, -r * 0.48); ctx.lineTo(-r * 0.18, -r * 0.22); ctx.lineTo(0, -r * 0.85); ctx.lineTo(r * 0.18, -r * 0.22); ctx.lineTo(r * 1.2, -r * 0.48); ctx.closePath(); fillWing(ctx, redZone);
     ctx.fillStyle = '#FFD7E5'; ctx.beginPath(); ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2); ctx.fill();
   } else if (type === 'bulwark') {
     ctx.fillStyle = hit ? '#FFF4E0' : '#5A4CCC';
@@ -233,7 +245,7 @@ function drawMoth(ctx, moth, time) {
     ctx.lineTo(r * 0.48, -r * 0.68);
     ctx.quadraticCurveTo(r * 1.43, -r * 1.08, r * 1.65, -r * 0.18);
     ctx.quadraticCurveTo(r * 1.25, r * 0.68, r * 0.18, r * 0.3);
-    ctx.closePath(); ctx.fill();
+    ctx.closePath(); fillWing(ctx, redZone);
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.ellipse(0, 0, r * 0.72, r * 0.7, 0, 0, Math.PI * 2); ctx.fill();
     // Armoured shell arc and segmented plates.
@@ -403,6 +415,8 @@ function drawTitle(ctx, world, ui) {
   beam.addColorStop(0, 'rgba(255,120,71,0.12)'); beam.addColorStop(1, 'rgba(11,16,38,0)');
   ctx.fillStyle = beam; ctx.fillRect(0, 80, W, 500);
 
+  ctx.save();
+  ctx.translate(0, -24);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = '900 75px Trebuchet MS, sans-serif';
   glow(ctx, C.hot, 24);
@@ -436,6 +450,7 @@ function drawTitle(ctx, world, ui) {
   ctx.fillText(`BEST WATCH  ${String(ui.best || 0).padStart(6, '0')}`, W / 2, 614);
   ctx.fillStyle = 'rgba(246,237,216,0.36)'; ctx.font = '700 10px Trebuchet MS, sans-serif';
   ctx.fillText('P PAUSE     ·     M MUTE     ·     R RESTART', W / 2, 650);
+  ctx.restore();
 }
 
 function drawBanner(ctx, world, ui) {
@@ -472,6 +487,8 @@ function drawGameOver(ctx, world, ui) {
   ctx.fillText(String(Math.max(0, world.score || 0)).padStart(6, '0'), W / 2, 388);
   ctx.fillStyle = 'rgba(246,237,216,0.73)'; ctx.font = '700 13px Trebuchet MS, sans-serif';
   ctx.fillText(`WAVE ${world.wave || 1} REACHED     ·     BEST ${String(ui.best || 0).padStart(6, '0')}`, W / 2, 437);
+  ctx.fillStyle = 'rgba(255,179,71,0.8)'; ctx.font = '700 12px Trebuchet MS, sans-serif';
+  ctx.fillText(`${world.stats?.kills || 0} MOTHS DOWN · ${world.stats?.breaches || 0} BREACHES`, W / 2, 471);
   const pulse = 0.7 + 0.3 * Math.sin((ui.time || 0) * 3.2);
   ctx.globalAlpha = pulse; ctx.fillStyle = C.cream; ctx.font = '800 16px Trebuchet MS, sans-serif';
   ctx.fillText('PRESS R — ANOTHER WATCH', W / 2, 515); ctx.globalAlpha = 1;
@@ -483,9 +500,14 @@ export function createRenderer(ctx) {
     ctx.save();
     ctx.clearRect(0, 0, W, H);
     if ((world.shake || 0) > 0 && ui.screen !== 'title') {
-      // Deterministic camera tremor derived from simulation time.
+      // Random-looking offsets remain reproducible at a frozen simulation tick.
       const strength = Math.min(12, world.shake);
-      ctx.translate(Math.sin(time * 79) * strength, Math.cos(time * 67) * strength * 0.56);
+      const tick = Math.floor(time * 60);
+      const jitter = (salt) => {
+        const value = Math.sin(tick * 127.1 + salt) * 43758.5453;
+        return (value - Math.floor(value)) * 2 - 1;
+      };
+      ctx.translate(jitter(31.7) * strength, jitter(83.1) * strength * 0.65);
     }
     drawBackground(ctx, time);
     drawDangerZone(ctx, time);

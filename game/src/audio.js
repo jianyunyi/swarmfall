@@ -1,7 +1,13 @@
+let activeAudio = null;
+
+export function bedStart() { activeAudio?.bedStart(); }
+export function bedStop() { activeAudio?.bedStop(); }
+
 export function createAudio() {
   let context = null;
   let master = null;
   let muted = false;
+  let bed = null;
 
   function unlock() {
     if (context) {
@@ -30,6 +36,43 @@ export function createAudio() {
 
   function isMuted() {
     return muted;
+  }
+
+  function bedStart() {
+    if (!context || !master || bed) return;
+    const drone = context.createOscillator();
+    const tremolo = context.createOscillator();
+    const depth = context.createGain();
+    const volume = context.createGain();
+    const fade = context.createGain();
+    const now = context.currentTime;
+    drone.type = 'sine';
+    drone.frequency.value = 55;
+    tremolo.type = 'sine';
+    tremolo.frequency.value = 0.16;
+    depth.gain.value = 0.018;
+    volume.gain.value = 0.05;
+    fade.gain.setValueAtTime(0, now);
+    fade.gain.linearRampToValueAtTime(1, now + 0.3);
+    tremolo.connect(depth).connect(volume.gain);
+    drone.connect(volume).connect(fade).connect(master);
+    drone.onended = () => {
+      for (const node of [drone, tremolo, depth, volume, fade]) node.disconnect();
+    };
+    bed = { drone, tremolo, fade };
+    drone.start(now);
+    tremolo.start(now);
+  }
+
+  function bedStop() {
+    if (!context || !bed) return;
+    const { drone, tremolo, fade } = bed;
+    const now = context.currentTime;
+    bed = null;
+    fade.gain.cancelScheduledValues(now);
+    fade.gain.setTargetAtTime(0, now, 0.025);
+    drone.stop(now + 0.15);
+    tremolo.stop(now + 0.15);
   }
 
   function tone(type, from, to, duration, volume = 0.2, delay = 0, attack = 0.005) {
@@ -101,5 +144,7 @@ export function createAudio() {
   }
   function ui() { if (!context) return; tone('square', 660, 660, 0.06, 0.08); }
 
-  return { unlock, setMuted, isMuted, shoot, hit, boom, breach, spark, wave, over, ui };
+  const audio = { unlock, setMuted, isMuted, bedStart, bedStop, shoot, hit, boom, breach, spark, wave, over, ui };
+  activeAudio = audio;
+  return audio;
 }

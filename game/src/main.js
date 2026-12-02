@@ -1,11 +1,11 @@
 import { createRng, hashSeed } from './rng.js';
 import { createInput } from './input.js';
-import { createAudio } from './audio.js';
+import { createAudio, bedStart, bedStop } from './audio.js';
 import { createWorld } from './world.js';
 import { createRenderer } from './render.js';
 
 const STEP = 1 / 120;
-const SHOT_STEPS = 6 * 120;
+const SHOT_STEPS = 5.75 * 120;
 const BEST_KEY = 'swarmfall.best.v1';
 
 const canvas = document.querySelector('#game');
@@ -73,9 +73,10 @@ function saveBestIfNeeded() {
 
 function startGame(firstWave = 1, seeded = false) {
   if (!seeded) rng = createRng(Date.now());
-  world = createWorld(rng);
+  world = createWorld(rng, { spawnIntervalScale: shotMode === 'play' ? 0.25 : shotMode === 'wave' ? 0.3 : 1 });
   world.startWave(firstWave);
   screen = 'banner';
+  bedStart();
   bannerText = `WAVE ${firstWave}`;
   observedWave = firstWave;
   gameOverRecorded = false;
@@ -86,11 +87,13 @@ function startGame(firstWave = 1, seeded = false) {
 function beginPauseToggle() {
   if (screen === 'paused') {
     screen = screenBeforePause;
+    bedStart();
     return;
   }
   if (screen === 'playing' || screen === 'banner') {
     screenBeforePause = screen;
     screen = 'paused';
+    bedStop();
   }
 }
 
@@ -101,6 +104,7 @@ function handleWorldState() {
       gameOverRecorded = true;
     }
     screen = 'over';
+    bedStop();
     return;
   }
   if (screen === 'paused' || screen === 'title' || screen === 'over') return;
@@ -188,13 +192,15 @@ function regularFrame(timestamp) {
 }
 
 function shotFrame() {
-  const frameCount = shotMode === 'play' ? SHOT_STEPS : shotMode === 'wave' ? 7 * 120 : 0;
+  const frameCount = shotMode === 'play' ? SHOT_STEPS : shotMode === 'wave' ? 6 * 120 : 0;
   if (shotMode === 'play' || shotMode === 'wave' || shotMode === 'over') {
     const startWave = shotMode === 'play' ? 2 : shotMode === 'wave' ? 5 : 3;
     startGame(startWave, true);
     const maxSteps = shotMode === 'over' ? 120 * 90 : frameCount;
     for (let step = 0; step < maxSteps; step += 1) {
-      const controls = world.autopilot(STEP, { fire: shotMode !== 'over' });
+      // Screenshot controls earn every score and breach through the normal simulation.
+      const fire = shotMode === 'over' ? world.time < 6 : shotMode !== 'play' || world.time >= 5.4;
+      const controls = world.autopilot(STEP, { fire });
       world.update(STEP, controls, null);
       handleWorldState();
       if (world.gameOver) break;
