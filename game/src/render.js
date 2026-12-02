@@ -8,7 +8,7 @@ const EMBER_Y = CONFIG.EMBER_Y;
 const RED_TOP = EMBER_Y - CONFIG.RED_ZONE_HEIGHT;
 const C = {
   night: '#0B1026', horizon: '#141B3D', ember: '#FFB347', hot: '#FF7847',
-  moth: '#FF4D8D', diver: '#39D0D8', splitter: '#35D07F', bulwark: '#C7B9D8', cream: '#F6EDD8',
+  moth: '#FF4D8D', diver: '#FF9D62', splitter: '#FF3B30', bulwark: '#FFB000', cream: '#F6EDD8',
 };
 
 // Fixed coordinates keep the sky still and every screenshot reproducible.
@@ -53,17 +53,16 @@ function clearGlow(ctx) {
 
 function drawBackground(ctx, time) {
   const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#070B1B');
-  sky.addColorStop(0.58, '#0A0F24');
-  sky.addColorStop(1, '#101633');
+  sky.addColorStop(0, '#0A0E1A');
+  sky.addColorStop(1, '#1A1A2E');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
 
   // ===== Nebula backdrop =====
   const nebulae = [
-    { x: 205 + Math.sin(time * 0.018) * 14, y: 232 + Math.cos(time * 0.015) * 8, r: 285, color: 'rgba(119,66,173,0.15)' },
-    { x: 716 + Math.cos(time * 0.014) * 17, y: 298 + Math.sin(time * 0.017) * 10, r: 308, color: 'rgba(35,133,139,0.13)' },
-    { x: 510 + Math.sin(time * 0.011 + 2) * 12, y: 423 + Math.cos(time * 0.012) * 9, r: 252, color: 'rgba(177,76,69,0.075)' },
+    { x: 205 + Math.sin(time * 0.018) * 14, y: 232 + Math.cos(time * 0.015) * 8, r: 285, color: 'rgba(48,56,91,0.15)' },
+    { x: 716 + Math.cos(time * 0.014) * 17, y: 298 + Math.sin(time * 0.017) * 10, r: 308, color: 'rgba(38,49,78,0.13)' },
+    { x: 510 + Math.sin(time * 0.011 + 2) * 12, y: 423 + Math.cos(time * 0.012) * 9, r: 252, color: 'rgba(51,45,72,0.075)' },
   ];
   for (const cloud of nebulae) {
     const haze = ctx.createRadialGradient(cloud.x, cloud.y, 6, cloud.x, cloud.y, cloud.r);
@@ -119,14 +118,14 @@ function drawBackground(ctx, time) {
   ctx.globalAlpha = 1;
 
   // Layered distant rooftops with warm windows.
-  ctx.fillStyle = '#111832';
+  ctx.fillStyle = '#101626';
   ctx.beginPath();
   ctx.moveTo(0, 518);
   const roofA = [0, 536, 54, 536, 54, 500, 74, 500, 74, 517, 101, 517, 101, 481, 128, 481, 128, 516, 156, 516, 156, 489, 182, 489, 182, 522, 222, 522, 222, 493, 247, 493, 247, 516, 279, 516, 279, 477, 308, 477, 308, 514, 336, 514, 336, 494, 365, 494, 365, 526, 405, 526, 405, 501, 439, 501, 439, 527, 487, 527, 487, 492, 517, 492, 517, 519, 557, 519, 557, 484, 583, 484, 583, 514, 615, 514, 615, 493, 648, 493, 648, 525, 684, 525, 684, 481, 715, 481, 715, 513, 751, 513, 751, 490, 779, 490, 779, 519, 814, 519, 814, 477, 843, 477, 843, 515, 880, 515, 880, 493, 910, 493, 910, 521, 960, 521];
   for (let i = 0; i < roofA.length; i += 2) ctx.lineTo(roofA[i], roofA[i + 1]);
   ctx.lineTo(W, 575); ctx.lineTo(0, 575); ctx.closePath(); ctx.fill();
 
-  ctx.fillStyle = '#171E40';
+  ctx.fillStyle = '#151B2B';
   ctx.beginPath();
   ctx.moveTo(0, 563);
   const roofB = [0, 580, 66, 580, 66, 546, 88, 546, 88, 575, 122, 575, 122, 540, 151, 540, 151, 571, 193, 571, 193, 548, 226, 548, 226, 576, 263, 576, 263, 535, 292, 535, 292, 571, 331, 571, 331, 547, 369, 547, 369, 579, 416, 579, 416, 542, 447, 542, 447, 572, 488, 572, 488, 544, 519, 544, 519, 577, 558, 577, 558, 535, 588, 535, 588, 570, 622, 570, 622, 549, 665, 549, 665, 581, 700, 581, 700, 541, 730, 541, 730, 573, 772, 573, 772, 543, 803, 543, 803, 579, 843, 579, 843, 537, 874, 537, 874, 571, 912, 571, 912, 547, 940, 547, 940, 577, 960, 577];
@@ -153,41 +152,47 @@ function iColor(star) {
 }
 
 function drawDangerZone(ctx, time) {
-  // ===== Danger heat and crawling ember line =====
+  // The marked band uses the simulation's exact danger-zone boundaries.
   ctx.save();
   const pulse = 0.78 + 0.22 * Math.sin(time * 3.1);
-  const danger = ctx.createLinearGradient(0, RED_TOP, 0, EMBER_Y);
-  danger.addColorStop(0, `rgba(255,120,71,${0.025 * pulse})`);
-  danger.addColorStop(0.48, `rgba(255,102,57,${0.075 * pulse})`);
-  danger.addColorStop(1, `rgba(255,126,48,${0.18 * pulse})`);
-  ctx.fillStyle = danger;
-  ctx.fillRect(0, RED_TOP, W, EMBER_Y - RED_TOP);
-
-  const heatBloom = ctx.createLinearGradient(0, RED_TOP, 0, EMBER_Y);
-  heatBloom.addColorStop(0, 'rgba(255,50,42,0)');
-  heatBloom.addColorStop(1, `rgba(255,69,35,${0.075 + pulse * 0.035})`);
-  ctx.fillStyle = heatBloom;
-  ctx.fillRect(0, RED_TOP, W, EMBER_Y - RED_TOP);
+  ctx.fillStyle = 'rgba(255,0,0,0.15)';
+  ctx.fillRect(0, RED_TOP, W, CONFIG.RED_ZONE_HEIGHT);
 
   ctx.save();
-  ctx.setLineDash([7, 11]);
-  ctx.lineDashOffset = -time * 15;
-  ctx.strokeStyle = 'rgba(255,179,71,0.48)';
+  ctx.beginPath();
+  ctx.rect(0, RED_TOP, W, CONFIG.RED_ZONE_HEIGHT);
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(255,68,52,0.1)';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(0, RED_TOP + 0.5);
-  ctx.lineTo(W, RED_TOP + 0.5);
+  for (let x = -CONFIG.RED_ZONE_HEIGHT; x <= W; x += 28) {
+    ctx.moveTo(x, EMBER_Y);
+    ctx.lineTo(x + CONFIG.RED_ZONE_HEIGHT, RED_TOP);
+  }
   ctx.stroke();
   ctx.restore();
+
+  glow(ctx, '#FF3028', 5);
+  ctx.fillStyle = '#FF3028';
+  ctx.fillRect(0, RED_TOP, W, 2);
+  clearGlow(ctx);
 
   ctx.font = '700 10px Trebuchet MS, sans-serif';
   ctx.letterSpacing = '0.18em';
   ctx.textAlign = 'left';
-  ctx.fillStyle = 'rgba(255,179,71,0.72)';
+  ctx.fillStyle = '#FF9B7B';
   ctx.fillText(`DANGER ZONE · KILLS ×${CONFIG.DANGER_MULT}`, 20, RED_TOP + 18);
   ctx.fillStyle = 'rgba(255,120,71,0.78)';
   ctx.fillText('LETHAL EMBER LINE', 20, EMBER_Y + 18);
   ctx.letterSpacing = '0px';
+
+  // The lethal boundary stays orange; only its surrounding bloom pulses.
+  ctx.fillStyle = `rgba(255,165,0,${0.18 + pulse * 0.14})`;
+  ctx.fillRect(0, EMBER_Y - 4, W, 8);
+  glow(ctx, '#FFA500', 2);
+  ctx.fillStyle = '#FFA500';
+  ctx.fillRect(0, EMBER_Y - 2, W, 4);
+  clearGlow(ctx);
   ctx.restore();
 }
 
@@ -195,9 +200,9 @@ function drawRail(ctx, time) {
   // ===== Ember rail =====
   const flicker = 0.78 + Math.sin(time * 17) * 0.08 + Math.sin(time * 6.4) * 0.06;
   ctx.save();
-  ctx.globalAlpha = flicker;
-  glow(ctx, C.hot, 18);
-  ctx.fillStyle = 'rgba(255,120,71,0.23)';
+  ctx.globalAlpha = flicker * 0.65;
+  glow(ctx, C.hot, 10);
+  ctx.fillStyle = 'rgba(255,120,71,0.16)';
   ctx.fillRect(0, RAIL_Y - 7, W, 15);
   clearGlow(ctx);
   const rail = ctx.createLinearGradient(0, 0, W, 0);
@@ -230,11 +235,11 @@ function mothColor(type) {
   return C.moth;
 }
 
-function fillWing(ctx, redZone) {
+function fillWing(ctx, redZone, outline) {
   ctx.fill();
   ctx.save();
-  ctx.strokeStyle = redZone ? 'rgba(255,88,78,0.95)' : 'rgba(255,229,210,0.58)';
-  ctx.lineWidth = redZone ? 1.8 : 1;
+  ctx.strokeStyle = outline || (redZone ? 'rgba(255,88,78,0.95)' : 'rgba(255,229,210,0.58)');
+  ctx.lineWidth = (outline || redZone) ? 1.8 : 1;
   if (redZone) {
     glow(ctx, '#FF4E46', 5);
   }
@@ -254,14 +259,39 @@ function drawMoth(ctx, moth, time) {
   const body = hit ? C.cream : base;
   const redZone = y >= RED_TOP;
 
+  // Three fading curved segments use current dive velocity, without history or RNG.
+  if (type === 'diver' && moth.mode === 'dive') {
+    const speed = Math.hypot(moth.vx || 0, moth.vy || 1);
+    const dx = (moth.vx || 0) / speed;
+    const dy = (moth.vy || 1) / speed;
+    const length = Math.min(100, Math.max(60, speed * 0.2));
+    const bend = (dx < 0 ? -1 : 1) * (12 + Math.sin(moth.phase || 0) * 5);
+    const point = (t) => ({
+      x: -dx * length * t - dy * bend * 4 * t * (1 - t),
+      y: -dy * length * t + dx * bend * 4 * t * (1 - t),
+    });
+    ctx.save(); ctx.translate(x, y); ctx.lineCap = 'round';
+    ctx.strokeStyle = C.diver; glow(ctx, C.diver, 7);
+    for (let segment = 2; segment >= 0; segment -= 1) {
+      const start = point(segment / 3);
+      const mid = point((segment + 0.5) / 3);
+      const end = point((segment + 1) / 3);
+      ctx.globalAlpha = 0.52 - segment * 0.17;
+      ctx.lineWidth = 3.8 - segment * 0.9;
+      ctx.beginPath(); ctx.moveTo(start.x, start.y);
+      ctx.quadraticCurveTo(2 * mid.x - (start.x + end.x) / 2, 2 * mid.y - (start.y + end.y) / 2, end.x, end.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(1.35, 1.35);
   ctx.rotate(type === 'diver' ? -0.1 : Math.sin((moth.phase || 0) + time * 0.5) * 0.035);
   const haloRadius = r * (type === 'bulwark' ? 3.05 : type === 'mite' ? 2.25 : 2.7);
   const halo = ctx.createRadialGradient(0, 0, r * 0.18, 0, 0, haloRadius);
-  halo.addColorStop(0, type === 'bulwark' ? 'rgba(229,216,255,0.34)' : type === 'diver' ? 'rgba(57,208,216,0.3)' : type === 'splitter' ? 'rgba(53,208,127,0.3)' : 'rgba(255,77,141,0.3)');
-  halo.addColorStop(0.46, type === 'bulwark' ? 'rgba(188,168,218,0.13)' : type === 'diver' ? 'rgba(57,208,216,0.12)' : type === 'splitter' ? 'rgba(53,208,127,0.12)' : 'rgba(255,77,141,0.13)');
+  halo.addColorStop(0, type === 'bulwark' ? 'rgba(255,176,0,0.34)' : type === 'diver' ? 'rgba(255,157,98,0.3)' : type === 'splitter' ? 'rgba(255,59,48,0.3)' : 'rgba(255,77,141,0.3)');
+  halo.addColorStop(0.46, type === 'bulwark' ? 'rgba(255,176,0,0.13)' : type === 'diver' ? 'rgba(255,157,98,0.12)' : type === 'splitter' ? 'rgba(255,105,180,0.12)' : 'rgba(255,77,141,0.13)');
   halo.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = halo;
   ctx.beginPath(); ctx.arc(0, 0, haloRadius, 0, Math.PI * 2); ctx.fill();
@@ -305,30 +335,30 @@ function drawMoth(ctx, moth, time) {
   } else if (type === 'diver') {
     const streakPulse = 0.72 + 0.28 * Math.sin(time * 18 + (moth.phase || 0));
     ctx.save(); ctx.globalAlpha = 0.35 + streakPulse * 0.25;
-    ctx.strokeStyle = '#9AF7F3'; ctx.lineWidth = Math.max(1, r * 0.075); ctx.lineCap = 'round';
+    ctx.strokeStyle = '#FFD6A5'; ctx.lineWidth = Math.max(1, r * 0.075); ctx.lineCap = 'round';
     for (let streak = -1; streak <= 1; streak += 1) {
       const sx = streak * r * 0.36;
       ctx.beginPath(); ctx.moveTo(sx, -r * (0.92 + Math.abs(streak) * 0.18));
       ctx.lineTo(sx - streak * r * 0.16, -r * (1.7 + Math.abs(streak) * 0.14)); ctx.stroke();
     }
     ctx.restore();
-    ctx.fillStyle = hit ? '#FFF4E0' : '#1E9CA9';
+    ctx.fillStyle = hit ? '#FFF4E0' : '#C75A32';
     ctx.beginPath(); ctx.moveTo(0, r * 1.52); ctx.lineTo(-r * 1.45, -r * 0.04); ctx.quadraticCurveTo(-r * 0.72, -r * 0.08, -r * 0.2, -r * 0.65); ctx.lineTo(0, -r * 0.39); ctx.lineTo(r * 0.2, -r * 0.65); ctx.quadraticCurveTo(r * 0.72, -r * 0.08, r * 1.45, -r * 0.04); ctx.closePath(); fillWing(ctx, redZone);
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.moveTo(0, r * 1.42); ctx.quadraticCurveTo(-r * 0.36, r * 0.28, -r * 0.25, -r * 0.62); ctx.quadraticCurveTo(0, -r, r * 0.25, -r * 0.62); ctx.quadraticCurveTo(r * 0.36, r * 0.28, 0, r * 1.42); ctx.fill();
-    ctx.fillStyle = '#E9FFFF'; ctx.fillRect(-r * 0.1, -r * 0.38, r * 0.2, r * 0.25);
+    ctx.fillStyle = '#FFF0D9'; ctx.fillRect(-r * 0.1, -r * 0.38, r * 0.2, r * 0.25);
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath(); ctx.arc(0, -r * 0.22, r * 0.075, 0, Math.PI * 2); ctx.fill();
     if (moth.mode === 'telegraph') {
       const pulse = 0.55 + 0.45 * Math.sin(time * 20 + (moth.phase || 0));
       ctx.globalAlpha = pulse;
-      ctx.strokeStyle = '#C9FFFF'; ctx.lineWidth = 2;
+      ctx.strokeStyle = '#FFE0A0'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(0, 0, r * (1.65 + pulse * 0.25), 0, Math.PI * 2); ctx.stroke();
       ctx.globalAlpha = 1;
     }
   } else if (type === 'splitter') {
-    ctx.fillStyle = hit ? '#FFF4E0' : '#168B5B';
-    ctx.strokeStyle = 'rgba(173,255,208,0.78)';
+    ctx.fillStyle = hit ? '#FFF4E0' : C.splitter;
+    ctx.strokeStyle = '#FF69B4';
     ctx.lineWidth = Math.max(1, r * 0.09);
     ctx.beginPath(); ctx.moveTo(0, r * 0.25); ctx.lineTo(-r * 0.38, r * 0.98); ctx.moveTo(0, r * 0.25); ctx.lineTo(r * 0.38, r * 0.98); ctx.stroke();
     for (const side of [-1, 1]) {
@@ -336,19 +366,19 @@ function drawMoth(ctx, moth, time) {
       ctx.moveTo(side * r * 0.12, -r * 0.18);
       ctx.quadraticCurveTo(side * r * 1.22, -r * 1.12, side * r * 1.13, -r * 0.02);
       ctx.quadraticCurveTo(side * r * 1.04, r * 0.74, side * r * 0.16, r * 0.38);
-      ctx.closePath(); fillWing(ctx, redZone);
+      ctx.closePath(); fillWing(ctx, redZone, '#FF69B4');
     }
-    ctx.fillStyle = '#78E5A7';
+    ctx.fillStyle = hit ? '#FFF4E0' : '#FF6259';
     ctx.beginPath(); ctx.ellipse(-r * 0.34, 0, r * 0.4, r * 0.5, -0.2, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.ellipse(r * 0.34, 0, r * 0.4, r * 0.5, 0.2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = body;
-    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.24, r * 0.67, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(8,70,47,0.8)'; ctx.lineWidth = Math.max(1, r * 0.08);
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.24, r * 0.67, 0, 0, Math.PI * 2); fillWing(ctx, redZone, '#FF69B4');
+    ctx.strokeStyle = 'rgba(110,18,38,0.8)'; ctx.lineWidth = Math.max(1, r * 0.08);
     ctx.beginPath(); ctx.moveTo(-r * 0.2, -r * 0.1); ctx.lineTo(r * 0.2, -r * 0.1); ctx.moveTo(-r * 0.2, r * 0.2); ctx.lineTo(r * 0.2, r * 0.2); ctx.stroke();
     ctx.fillStyle = '#FFF3DC';
     ctx.beginPath(); ctx.arc(0, -r * 0.1, r * 0.11, 0, Math.PI * 2); ctx.fill();
-    ctx.save(); glow(ctx, '#7CFFD0', 9);
-    ctx.strokeStyle = 'rgba(196,255,218,0.92)'; ctx.lineWidth = Math.max(1, r * 0.055);
+    ctx.save(); glow(ctx, '#FF69B4', 9);
+    ctx.strokeStyle = '#FFB0D5'; ctx.lineWidth = Math.max(1, r * 0.055);
     ctx.beginPath();
     ctx.moveTo(0, -r * 0.48); ctx.lineTo(0, r * 0.49);
     ctx.moveTo(-r * 0.2, -r * 0.1); ctx.lineTo(r * 0.2, -r * 0.1);
@@ -368,7 +398,7 @@ function drawMoth(ctx, moth, time) {
     }
     clearGlow(ctx); ctx.restore();
   } else if (type === 'bulwark') {
-    ctx.fillStyle = hit ? '#FFF4E0' : '#9787A8';
+    ctx.fillStyle = hit ? '#FFF4E0' : '#C98A12';
     ctx.beginPath();
     ctx.moveTo(-r * 0.18, r * 0.3);
     ctx.quadraticCurveTo(-r * 1.25, r * 0.68, -r * 1.65, -r * 0.18);
@@ -380,42 +410,48 @@ function drawMoth(ctx, moth, time) {
     ctx.quadraticCurveTo(r * 1.25, r * 0.68, r * 0.18, r * 0.3);
     ctx.closePath(); fillWing(ctx, redZone);
     ctx.save();
-    ctx.strokeStyle = 'rgba(246,236,255,0.68)'; ctx.lineWidth = Math.max(1, r * 0.06);
+    ctx.strokeStyle = '#FFE6A0'; ctx.lineWidth = Math.max(1, r * 0.06);
     ctx.beginPath(); ctx.moveTo(-r * 1.38, -r * 0.22); ctx.lineTo(-r * 0.62, -r * 0.1); ctx.moveTo(r * 1.38, -r * 0.22); ctx.lineTo(r * 0.62, -r * 0.1); ctx.stroke();
     for (const side of [-1, 1]) for (const rivet of [0, 1]) {
       ctx.fillStyle = '#FFF2D6';
       ctx.beginPath(); ctx.arc(side * r * (rivet ? 1.18 : 0.92), -r * (rivet ? 0.31 : 0.53), r * 0.055, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#8C647F';
+      ctx.fillStyle = '#875319';
       ctx.beginPath(); ctx.arc(side * r * (rivet ? 1.18 : 0.92) + r * 0.018, -r * (rivet ? 0.31 : 0.53) - r * 0.018, r * 0.021, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
     ctx.fillStyle = body;
     ctx.beginPath(); ctx.ellipse(0, 0, r * 0.72, r * 0.7, 0, 0, Math.PI * 2); ctx.fill();
     // Armoured shell arc and segmented plates.
-    ctx.strokeStyle = '#EEE7F5'; ctx.lineWidth = Math.max(1.5, r * 0.08);
+    ctx.strokeStyle = '#FFF1BF'; ctx.lineWidth = Math.max(1.5, r * 0.08);
     ctx.beginPath(); ctx.arc(0, 0, r * 0.67, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
     const shellHp = Math.max(0, Math.min(moth.maxHp || 6, moth.hp || 0));
     for (let plate = 0; plate < 6; plate += 1) {
       const px = (plate - 2.5) * r * 0.42;
       const py = -r * 0.48 + Math.abs(plate - 2.5) * r * 0.055;
-      ctx.fillStyle = plate < shellHp ? '#E4DCEB' : 'rgba(38,31,49,0.76)';
-      ctx.strokeStyle = plate < shellHp ? '#FFF9FF' : 'rgba(238,231,245,0.24)';
+      ctx.fillStyle = plate < shellHp ? '#FFD36B' : 'rgba(57,34,16,0.76)';
+      ctx.strokeStyle = plate < shellHp ? '#FFF2C9' : 'rgba(255,213,127,0.24)';
       ctx.lineWidth = 1;
       roundedRect(ctx, px - r * 0.16, py - r * 0.09, r * 0.32, r * 0.18, r * 0.04);
       ctx.fill();
       ctx.stroke();
     }
-    ctx.fillStyle = '#F3ECF8';
+    ctx.fillStyle = '#FFF1BF';
     ctx.beginPath(); ctx.ellipse(0, -r * 0.08, r * 0.25, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.ellipse(-r * 0.06, -r * 0.15, r * 0.07, r * 0.12, -0.25, 0, Math.PI * 2); ctx.fill();
-    const hp = shellHp;
-    const hpCount = moth.maxHp || 6;
-    for (let i = 0; i < hpCount; i += 1) {
-      const px = (i - (hpCount - 1) / 2) * 7;
-      ctx.fillStyle = i < hp ? '#FFF1BF' : 'rgba(233,228,255,0.36)';
-      ctx.strokeStyle = 'rgba(30,23,42,0.9)'; ctx.lineWidth = 1;
-      roundedRect(ctx, px - 2.4, -r - 10, 4.8, 4.5, 1.4);
+    clearGlow(ctx);
+    const filled = Math.ceil(shellHp / (moth.maxHp || 6) * 3);
+    const barY = -r * 1.12 - 12;
+    roundedRect(ctx, -29, barY - 3, 58, 12, 3);
+    ctx.fillStyle = 'rgba(10,14,26,0.94)'; ctx.fill();
+    for (let i = 0; i < 3; i += 1) {
+      const px = -25 + i * 18;
+      ctx.fillStyle = i < filled ? '#FFB000' : '#3D2D19';
+      ctx.strokeStyle = '#875D24'; ctx.lineWidth = 0.75;
+      roundedRect(ctx, px, barY, 15, 6, 1.5);
       ctx.fill(); ctx.stroke();
+      if (i < filled) {
+        ctx.fillStyle = '#FFF1BF'; ctx.fillRect(px + 1.5, barY + 1, 12, 1.3);
+      }
     }
   }
   clearGlow(ctx);
@@ -457,9 +493,9 @@ function drawWarden(ctx, warden, time) {
   ctx.save();
   ctx.globalAlpha = 0.72 * lanternFlicker;
   const linePool = ctx.createRadialGradient(x, RAIL_Y - 5, 3, x, RAIL_Y - 5, 126);
-  linePool.addColorStop(0, 'rgba(255,185,90,0.28)');
-  linePool.addColorStop(0.42, 'rgba(255,111,59,0.105)');
-  linePool.addColorStop(1, 'rgba(255,96,51,0)');
+  linePool.addColorStop(0, 'rgba(0,255,255,0.2)');
+  linePool.addColorStop(0.42, 'rgba(0,255,255,0.065)');
+  linePool.addColorStop(1, 'rgba(0,255,255,0)');
   ctx.fillStyle = linePool;
   ctx.beginPath(); ctx.ellipse(x, RAIL_Y - 4, 126, 18, 0, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
@@ -483,58 +519,61 @@ function drawWarden(ctx, warden, time) {
     ctx.strokeStyle = 'rgba(255,237,205,0.7)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(0, 0, 28 + Math.sin(time * 16) * 2, 28, 0, 0, Math.PI * 2); ctx.stroke();
   }
-  glow(ctx, C.hot, 25 + lanternFlicker * 9);
+  glow(ctx, '#00FFFF', 18 + lanternFlicker * 6);
   const under = ctx.createRadialGradient(0, 7, 2, 0, 7, 36);
-  under.addColorStop(0, `rgba(255,179,71,${0.55 * lanternFlicker})`); under.addColorStop(1, 'rgba(255,120,71,0)');
+  under.addColorStop(0, `rgba(0,255,255,${0.28 * lanternFlicker})`); under.addColorStop(1, 'rgba(0,255,255,0)');
   ctx.fillStyle = under; ctx.beginPath(); ctx.ellipse(0, 8, 38, 21, 0, 0, Math.PI * 2); ctx.fill();
-  // Brass carriage and flared lantern body.
+  // Pale lantern armor has the scene's single electric-cyan outline.
   clearGlow(ctx);
-  ctx.fillStyle = '#6C382D';
-  roundedRect(ctx, -25, 8, 50, 12, 4); ctx.fill();
-  ctx.fillStyle = C.ember;
-  ctx.beginPath(); ctx.moveTo(-20, 8); ctx.lineTo(-15, -13); ctx.quadraticCurveTo(0, -23, 15, -13); ctx.lineTo(20, 8); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#8F4138';
+  glow(ctx, '#00FFFF', 8);
+  ctx.strokeStyle = '#00FFFF'; ctx.lineWidth = 2;
+  ctx.fillStyle = '#E0FFFF';
+  roundedRect(ctx, -25, 8, 50, 12, 4); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-20, 8); ctx.lineTo(-15, -13); ctx.quadraticCurveTo(0, -23, 15, -13); ctx.lineTo(20, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+  clearGlow(ctx);
+  ctx.fillStyle = '#24434D';
   ctx.beginPath(); ctx.moveTo(-15, 5); ctx.lineTo(-11, -9); ctx.quadraticCurveTo(0, -17, 11, -9); ctx.lineTo(15, 5); ctx.closePath(); ctx.fill();
   glow(ctx, C.ember, 11);
   ctx.fillStyle = '#FFE0A0';
   ctx.beginPath(); ctx.ellipse(0, -5, 8 + lanternFlicker, 10 + lanternFlicker * 1.5, 0, 0, Math.PI * 2); ctx.fill();
   clearGlow(ctx);
   // Cannon barrel points upward from the lantern.
-  ctx.fillStyle = '#F3C777';
-  roundedRect(ctx, -5, -35, 10, 25, 3); ctx.fill();
-  ctx.fillStyle = '#754239'; roundedRect(ctx, -7, -38, 14, 6, 2); ctx.fill();
-  ctx.fillStyle = '#FFE6AA'; ctx.fillRect(-3, -35, 2, 18);
+  ctx.fillStyle = '#E0FFFF';
+  ctx.strokeStyle = '#00FFFF'; ctx.lineWidth = 2;
+  roundedRect(ctx, -5, -35, 10, 25, 3); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#24434D'; roundedRect(ctx, -7, -38, 14, 6, 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(-3, -30, 2, 14);
   if ((warden.muzzleFlash || 0) > 0) {
     const flash = Math.min(1, warden.muzzleFlash / 0.085);
     ctx.save();
     ctx.globalAlpha = flash;
-    glow(ctx, C.ember, 12);
-    const cone = ctx.createLinearGradient(0, -39, 0, -103);
-    cone.addColorStop(0, 'rgba(255,238,184,0.72)');
-    cone.addColorStop(0.36, 'rgba(255,171,80,0.32)');
-    cone.addColorStop(1, 'rgba(255,105,48,0)');
-    ctx.fillStyle = cone;
-    ctx.beginPath(); ctx.moveTo(-4, -39); ctx.lineTo(-24 * flash, -100 * flash); ctx.quadraticCurveTo(0, -91 * flash, 24 * flash, -100 * flash); ctx.lineTo(4, -39); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#FFF0C3';
+    ctx.translate(0, -49);
+    glow(ctx, '#FFD700', 14);
+    ctx.fillStyle = '#FFD700';
     ctx.beginPath();
-    ctx.moveTo(-4, -39);
-    ctx.lineTo(-2, -48 - flash * 5);
-    ctx.lineTo(0, -43);
-    ctx.lineTo(2, -51 - flash * 3);
-    ctx.lineTo(4, -39);
+    // Alternating long tips and valleys form an eight-point firing star.
+    for (let i = 0; i < 16; i += 1) {
+      const angle = -Math.PI / 2 + i * Math.PI / 8;
+      const radius = (i % 2 === 0 ? 18 + flash * 8 : 6 + flash * 2);
+      const px = Math.cos(angle) * radius;
+      const py = Math.sin(angle) * radius;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
     ctx.closePath();
     ctx.fill();
     clearGlow(ctx);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(0, 0, 4 + flash * 2, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
   if ((warden.overdriveUntil || 0) > time) {
-    ctx.textAlign = 'center'; ctx.font = '800 9px Trebuchet MS, sans-serif'; ctx.fillStyle = '#FFF0BC';
-    ctx.fillText(`OVERDRIVE ${(warden.overdriveUntil - time).toFixed(1)}s`, 0, -58);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '800 9px Trebuchet MS, sans-serif'; ctx.fillStyle = '#FFF0BC';
+    ctx.fillText(`OVERDRIVE ${(warden.overdriveUntil - time).toFixed(1)}s`, 0, -83);
   }
-  ctx.fillStyle = '#B55A3D';
+  ctx.fillStyle = '#E0FFFF';
   ctx.beginPath(); ctx.moveTo(-20, 8); ctx.lineTo(0, 19); ctx.lineTo(20, 8); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = '#FFDA89'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.moveTo(-15, 10); ctx.lineTo(0, 17); ctx.lineTo(15, 10); ctx.stroke();
+  ctx.strokeStyle = '#00FFFF'; ctx.lineWidth = 2; ctx.stroke();
   clearGlow(ctx); ctx.restore();
 }
 
@@ -578,7 +617,7 @@ function drawHitRings(ctx, rings) {
     const life = Math.max(0, Math.min(1, ring.life / ring.maxLife));
     ctx.save();
     ctx.globalAlpha = life * 0.82;
-    ctx.strokeStyle = ring.color;
+    ctx.strokeStyle = effectColor(ring.color);
     ctx.lineWidth = ring.lineWidth;
     ctx.beginPath();
     ctx.arc(ring.x, ring.y, ring.radius, 0, Math.PI * 2);
@@ -587,18 +626,72 @@ function drawHitRings(ctx, rings) {
   }
 }
 
+// Recolor existing simulation effects without changing their state or RNG stream.
+function effectColor(color) {
+  if (color === CONFIG.ENEMIES.diver.color) return C.diver;
+  if (color === CONFIG.ENEMIES.splitter.color) return C.splitter;
+  if (color === CONFIG.ENEMIES.bulwark.color || color === '#E4DFFF' || color === '#E5D9EE') return '#FFF1BF';
+  return color || C.ember;
+}
+
+function drawKillFlashes(ctx, flashes) {
+  // At most six bursts add 72 radial particles and 18 rings per frame.
+  for (const flash of (flashes || []).slice(-6)) {
+    const life = flash.maxLife ? Math.max(0, Math.min(1, flash.life / flash.maxLife)) : 0;
+    if (life <= 0) continue;
+    const progress = 1 - life;
+    const outer = 40 + progress * 10;
+    const mid = 20 + progress * 10;
+    const core = 8 + life * 4;
+    let hash = (Math.imul(Math.round(flash.x * 16), 73856093) ^ Math.imul(Math.round(flash.y * 16), 19349663)) >>> 0;
+    hash ^= hash >>> 16; hash = Math.imul(hash, 0x45d9f3b) >>> 0; hash ^= hash >>> 16;
+    const offset = hash / 0x100000000 * Math.PI * 2;
+    ctx.save(); ctx.translate(flash.x, flash.y);
+    ctx.globalAlpha = life * 0.3;
+    ctx.fillStyle = '#8B0000';
+    ctx.beginPath(); ctx.arc(0, 0, outer, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = life * 0.8;
+    const fire = ctx.createRadialGradient(0, 0, core * 0.4, 0, 0, mid);
+    fire.addColorStop(0, '#FFD36B'); fire.addColorStop(0.5, '#FF8C00'); fire.addColorStop(1, 'rgba(255,109,0,0)');
+    ctx.fillStyle = fire;
+    ctx.beginPath(); ctx.arc(0, 0, mid, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = life * 0.9; ctx.lineCap = 'round';
+    ctx.lineWidth = 1.8; glow(ctx, '#FF8C00', 5);
+    for (let i = 0; i < 12; i += 1) {
+      const angle = offset + i * Math.PI / 6;
+      const inner = mid * 0.72 + progress * 10;
+      const tip = inner + 5 + ((hash >>> (i % 16)) & 7);
+      ctx.strokeStyle = i % 4 === 0 ? '#FFFFFF' : '#FFB347';
+      ctx.beginPath(); ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+      ctx.lineTo(Math.cos(angle) * tip, Math.sin(angle) * tip); ctx.stroke();
+    }
+    clearGlow(ctx);
+    ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 1.5;
+    ctx.globalAlpha = 0.5 - progress * 0.4;
+    for (let ring = 0; ring < 3; ring += 1) {
+      ctx.beginPath(); ctx.arc(0, 0, 12 + progress * 42 + ring * 9, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.globalAlpha = Math.pow(life, 0.7);
+    glow(ctx, '#FFFFFF', 8); ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(0, 0, core, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+
 function drawSplitEffects(ctx, effects) {
-  for (const effect of effects || []) {
+  // Eight particles per split, capped at three concurrent split bursts.
+  for (const effect of (effects || []).slice(-3)) {
     const life = Math.max(0, Math.min(1, effect.life / effect.maxLife));
+    const progress = 1 - life;
     ctx.save();
     ctx.globalAlpha = life * 0.9;
     const burst = ctx.createRadialGradient(effect.x, effect.y, 2, effect.x, effect.y, 34 + effect.distance * 0.2);
     burst.addColorStop(0, 'rgba(255,247,208,0.78)');
-    burst.addColorStop(0.3, 'rgba(84,255,168,0.3)');
-    burst.addColorStop(1, 'rgba(53,208,127,0)');
+    burst.addColorStop(0.3, 'rgba(255,105,180,0.3)');
+    burst.addColorStop(1, 'rgba(255,59,48,0)');
     ctx.fillStyle = burst;
     ctx.beginPath(); ctx.arc(effect.x, effect.y, 34 + effect.distance * 0.2, 0, Math.PI * 2); ctx.fill();
-    glow(ctx, '#9DFFD0', 16);
+    glow(ctx, '#FF69B4', 12);
     ctx.strokeStyle = '#FFE0A0';
     ctx.lineWidth = 2;
     for (const side of [-1, 1]) {
@@ -612,6 +705,16 @@ function drawSplitEffects(ctx, effects) {
       ctx.beginPath();
       ctx.arc(endX, endY, 2.5 + life, 0, Math.PI * 2);
       ctx.fill();
+    }
+    ctx.strokeStyle = '#FFB0D5'; ctx.lineWidth = 1.6;
+    for (let i = 0; i < 8; i += 1) {
+      const angle = i * Math.PI / 4 + (effect.x + effect.y) * 0.01;
+      const radius = 9 + progress * 32;
+      const tip = radius + 5 + life * 5;
+      ctx.beginPath();
+      ctx.moveTo(effect.x + Math.cos(angle) * radius, effect.y + Math.sin(angle) * radius);
+      ctx.lineTo(effect.x + Math.cos(angle) * tip, effect.y + Math.sin(angle) * tip);
+      ctx.stroke();
     }
     ctx.restore();
   }
@@ -649,15 +752,15 @@ function drawParticles(ctx, particles) {
       const box = popupPositions.get(p);
       ctx.font = '900 14px Trebuchet MS, sans-serif'; ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      glow(ctx, p.color || C.cream, 9);
-      ctx.fillStyle = p.color || C.cream; ctx.fillText(p.text, box?.x ?? p.x, box?.y ?? p.y);
+      glow(ctx, effectColor(p.color), 9);
+      ctx.fillStyle = effectColor(p.color); ctx.fillText(p.text, box?.x ?? p.x, box?.y ?? p.y);
       clearGlow(ctx);
     } else if (p.trail) {
-      ctx.strokeStyle = p.color || '#FF9A55'; ctx.lineWidth = Math.max(1, p.size || 1.5); ctx.lineCap = 'round';
+      ctx.strokeStyle = effectColor(p.color); ctx.lineWidth = Math.max(1, p.size || 1.5); ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.px, p.py); ctx.stroke();
     } else {
-      ctx.fillStyle = p.color || C.ember;
-      if (p.size > 4) glow(ctx, p.color || C.ember, 8);
+      ctx.fillStyle = effectColor(p.color);
+      if (p.size > 4) glow(ctx, effectColor(p.color), 8);
       ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.8, (p.size || 2) * (0.45 + life * 0.55)), 0, Math.PI * 2); ctx.fill();
       clearGlow(ctx);
     }
@@ -680,74 +783,60 @@ function drawLanternIcon(ctx, x, y, lit) {
 function drawHud(ctx, world, ui) {
   ctx.save();
   ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
   ctx.font = '800 13px Trebuchet MS, sans-serif';
   ctx.textAlign = 'left'; ctx.fillStyle = C.cream;
   ctx.fillText('WARDEN', 22, 25);
-  const lives = Math.max(0, world.lives ?? 3);
+  const lives = world.gameOver ? 0 : Math.max(0, world.lives ?? 3);
   const iconCount = Math.max(3, Math.min(CONFIG.MAX_LIVES, lives));
   for (let i = 0; i < iconCount; i += 1) drawLanternIcon(ctx, 29 + i * 24, 52, i < lives);
   ctx.font = '700 11px Trebuchet MS, sans-serif'; ctx.fillStyle = 'rgba(246,237,216,0.66)';
   ctx.fillText(`x ${lives}`, iconCount > 3 ? 29 + iconCount * 24 + 8 : 102, 52);
 
   ctx.textAlign = 'center';
-  const scoreGlow = ctx.createLinearGradient(0, 17, 0, 51);
-  scoreGlow.addColorStop(0, '#FFF4CE');
-  scoreGlow.addColorStop(1, C.ember);
-  glow(ctx, '#FF9A55', 18);
-  ctx.fillStyle = scoreGlow;
-  ctx.font = '900 36px Trebuchet MS, sans-serif';
-  ctx.fillText(String(Math.max(0, world.score || 0)).padStart(6, '0'), W / 2, 34);
-  clearGlow(ctx);
+  const score = String(Math.max(0, world.score || 0)).padStart(6, '0');
+  ctx.font = '900 30px Trebuchet MS, sans-serif';
+  ctx.strokeStyle = '#050816'; ctx.lineWidth = 4;
+  ctx.strokeText(score, W / 2, 31);
+  ctx.fillStyle = '#FFFFFF'; ctx.fillText(score, W / 2, 31);
   ctx.font = '800 10px Trebuchet MS, sans-serif';
-  ctx.fillStyle = 'rgba(255,220,165,0.78)';
-  ctx.fillText('EMBER SCORE', W / 2, 57);
+  ctx.fillStyle = 'rgba(255,255,255,0.72)';
+  ctx.fillText('SCORE', W / 2, 53);
   const multiplier = world.multiplier || 1;
-  const chainStep = multiplier >= CONFIG.COMBO_MAX
-    ? CONFIG.COMBO_KILLS_PER_MULTIPLIER
-    : Math.max(0, (world.combo || 0) % CONFIG.COMBO_KILLS_PER_MULTIPLIER);
-  const pop = (world.combo === 9 || world.combo === 21) && world.comboTimer > 3.82
-    ? 1.2 + 0.2 * Math.sin((4 - world.comboTimer) * 38)
-    : 1;
-  ctx.save(); ctx.translate(W / 2, 75); ctx.scale(pop, pop);
-  glow(ctx, '#FF7847', 13);
-  const pill = ctx.createLinearGradient(0, -11, 0, 11);
-  pill.addColorStop(0, '#FFCF71'); pill.addColorStop(0.48, '#FF8D42'); pill.addColorStop(1, '#D94436');
-  roundedRect(ctx, -104, -11, 64, 22, 11);
-  ctx.fillStyle = pill; ctx.fill();
-  ctx.strokeStyle = 'rgba(255,239,184,0.85)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.save(); ctx.translate(W / 2, 81);
+  ctx.textAlign = 'right'; ctx.font = '900 36px Trebuchet MS, sans-serif';
+  ctx.strokeStyle = '#B52222'; ctx.lineWidth = 4;
+  ctx.strokeText(`x${multiplier}`, -15, 0);
+  glow(ctx, '#FFD700', 12);
+  ctx.fillStyle = '#FFD700'; ctx.fillText(`x${multiplier}`, -15, 0);
   clearGlow(ctx);
-  // Small flame mark keeps the active multiplier easy to recognize at a glance.
-  ctx.save(); ctx.translate(-95, 0);
-  ctx.fillStyle = '#FFF0BC';
-  ctx.beginPath(); ctx.moveTo(0, 8); ctx.quadraticCurveTo(-7, 3, -2, -5);
-  ctx.quadraticCurveTo(-2, -1, 2, -9); ctx.quadraticCurveTo(8, 0, 5, 5);
-  ctx.quadraticCurveTo(3, 9, 0, 8); ctx.fill();
-  ctx.restore();
-  ctx.textAlign = 'left'; ctx.font = '900 14px Trebuchet MS, sans-serif'; ctx.fillStyle = '#FFF8E5';
-  ctx.fillText(`×${multiplier}`, -83, 0);
   ctx.textAlign = 'left'; ctx.font = '800 12px Trebuchet MS, sans-serif';
-  ctx.fillStyle = '#FFE0A0'; ctx.fillText(`CHAIN ${chainStep}/${CONFIG.COMBO_KILLS_PER_MULTIPLIER}`, -32, 0);
+  ctx.fillStyle = '#FFD700'; ctx.fillText(`CHAIN ${world.combo || 0}`, 0, -2);
   ctx.restore();
   const chainTime = Math.max(0, Math.min(1, (world.comboTimer || 0) / CONFIG.COMBO_WINDOW_SECONDS));
-  ctx.fillStyle = 'rgba(255,179,71,0.2)'; ctx.fillRect(W / 2 - 32, 87, 64, 2);
-  ctx.fillStyle = C.ember; ctx.fillRect(W / 2 - 32, 87, 64 * chainTime, 2);
+  ctx.fillStyle = 'rgba(255,215,0,0.2)'; ctx.fillRect(W / 2, 92, 66, 2);
+  ctx.fillStyle = '#FFD700'; ctx.fillRect(W / 2, 92, 66 * chainTime, 2);
   const heat = Math.max(0, Math.min(1, (world.dangerStreak || 0) / CONFIG.OVERHEAT_KILLS));
   ctx.fillStyle = 'rgba(255,120,71,0.18)'; ctx.fillRect(W / 2 + 76, 84, 25, 5);
   ctx.fillStyle = heat >= 1 ? '#FF674B' : '#FFB36E'; ctx.fillRect(W / 2 + 76, 84, 25 * heat, 5);
   ctx.textAlign = 'left'; ctx.font = '700 8px Trebuchet MS, sans-serif'; ctx.fillStyle = heat >= 1 ? '#FF9A7D' : 'rgba(246,237,216,0.5)';
   ctx.fillText('HEAT', W / 2 + 76, 98);
-  if (world.overheatUntil > world.time) {
-    ctx.textAlign = 'center'; ctx.font = '900 10px Trebuchet MS, sans-serif'; ctx.fillStyle = '#FF9A7D';
-    ctx.fillText('OVERHEATED', W / 2, 99);
-  }
-
-  ctx.textAlign = 'right'; ctx.fillStyle = C.ember;
-  glow(ctx, C.hot, 11);
+  ctx.textAlign = 'right'; ctx.fillStyle = '#FFD700';
+  glow(ctx, '#FFB000', 8);
   ctx.font = '900 22px Trebuchet MS, sans-serif';
   ctx.fillText(`WAVE ${String(world.wave || 1).padStart(2, '0')}`, W - 23, 34);
   clearGlow(ctx);
-  ctx.font = '700 10px Trebuchet MS, sans-serif'; ctx.fillStyle = 'rgba(246,237,216,0.54)';
-  ctx.fillText('HOLD THE LINE', W - 24, 56);
+  const overheated = world.overheatUntil > world.time;
+  if (overheated) {
+    roundedRect(ctx, W - 132, 49, 108, 23, 4);
+    ctx.fillStyle = 'rgba(112,12,19,0.7)'; ctx.fill();
+    ctx.strokeStyle = '#FF3B30'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.textAlign = 'center'; ctx.font = '900 12px Trebuchet MS, sans-serif';
+    ctx.fillStyle = '#FF3B30'; ctx.fillText('OVERHEAT', W - 78, 61);
+  } else {
+    ctx.font = '700 10px Trebuchet MS, sans-serif'; ctx.fillStyle = 'rgba(246,237,216,0.54)';
+    ctx.fillText('HOLD THE LINE', W - 24, 56);
+  }
   if (world.tripleUntil > world.time) {
     const remain = Math.max(0, Math.min(1, (world.tripleUntil - world.time) / 8));
     ctx.textAlign = 'center'; ctx.font = '800 11px Trebuchet MS, sans-serif'; ctx.fillStyle = C.ember;
@@ -760,10 +849,25 @@ function drawHud(ctx, world, ui) {
     const remain = ready ? 1 : Math.max(0, Math.min(1, (world.novaReadyAt - world.time) / CONFIG.NOVA_COOLDOWN_SECONDS));
     ctx.textAlign = 'right'; ctx.font = '800 10px Trebuchet MS, sans-serif';
     ctx.fillStyle = ready ? C.ember : 'rgba(246,237,216,0.62)';
-    ctx.fillText(ready ? 'E · NOVA READY' : `E · NOVA ${(world.novaReadyAt - world.time).toFixed(1)}s`, W - 24, 77);
-    ctx.fillStyle = 'rgba(255,179,71,0.2)'; ctx.fillRect(W - 122, 87, 98, 2);
-    ctx.fillStyle = ready ? C.ember : 'rgba(255,179,71,0.62)'; ctx.fillRect(W - 122, 87, 98 * remain, 2);
+    const novaY = overheated ? 86 : 77;
+    ctx.fillText(ready ? 'E · EMBER NOVA' : `E · NOVA ${(world.novaReadyAt - world.time).toFixed(1)}s`, W - 24, novaY);
+    ctx.fillStyle = 'rgba(255,179,71,0.2)'; ctx.fillRect(W - 122, novaY + 10, 98, 2);
+    ctx.fillStyle = ready ? C.ember : 'rgba(255,179,71,0.62)'; ctx.fillRect(W - 122, novaY + 10, 98 * remain, 2);
+    if (ready && world.warden && !world.gameOver) {
+      const label = 'EMBER NOVA READY';
+      ctx.textAlign = 'center'; ctx.font = '800 11px Trebuchet MS, sans-serif';
+      const margin = ctx.measureText(label).width / 2 + 14;
+      const x = Math.max(margin, Math.min(W - margin, world.warden.x));
+      const y = (world.warden.y ?? CONFIG.WARDEN_Y) - 96;
+      ctx.strokeStyle = '#050816'; ctx.lineWidth = 3; ctx.strokeText(label, x, y);
+      ctx.fillStyle = '#00FFFF'; ctx.fillText(label, x, y);
+    }
   }
+  ctx.textAlign = 'right'; ctx.font = '800 12px Trebuchet MS, sans-serif';
+  ctx.strokeStyle = '#050816'; ctx.lineWidth = 3;
+  const kills = `KILLS ${world.stats?.kills || 0}`;
+  ctx.strokeText(kills, W - 24, H - 18);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillText(kills, W - 24, H - 18);
   if (world.messageTimer > 0 && world.message) {
     ctx.textAlign = 'center'; ctx.font = '800 14px Trebuchet MS, sans-serif';
     ctx.fillStyle = C.cream; ctx.globalAlpha = Math.min(1, world.messageTimer * 2);
@@ -910,44 +1014,33 @@ function drawUpgradeScreen(ctx, world) {
   }
 }
 
-// ===== Game-over ember fall and red vignette =====
+// ===== Earned final score and run statistics =====
 function drawGameOver(ctx, world, ui) {
-  const time = ui.time || 0;
-  ctx.fillStyle = 'rgba(7,10,26,0.82)'; ctx.fillRect(0, 0, W, H);
-  const ember = ctx.createRadialGradient(W / 2, 345, 8, W / 2, 345, 360);
-  ember.addColorStop(0, 'rgba(255,78,70,0.17)'); ember.addColorStop(1, 'rgba(7,10,26,0)');
-  ctx.fillStyle = ember; ctx.fillRect(0, 80, W, 570);
-  for (let i = 0; i < 62; i += 1) {
-    const cycle = 4.2 + (i % 6) * 0.48;
-    const progress = ((time / cycle + i * 0.193) % 1 + 1) % 1;
-    const x = (i * 223 + Math.sin(time * 0.7 + i * 1.9) * 17 + W) % W;
-    const y = 94 + progress * 568;
-    const alpha = Math.sin(progress * Math.PI) * (0.2 + (i % 4) * 0.07);
-    ctx.save(); ctx.globalAlpha = alpha;
-    glow(ctx, i % 5 === 0 ? '#FF593D' : C.ember, 10);
-    ctx.fillStyle = i % 5 === 0 ? '#FF7651' : '#FFD07B';
-    ctx.beginPath(); ctx.ellipse(x, y, 1 + (i % 3) * 0.3, 3 + (i % 4) * 0.5, 0.18, 0, Math.PI * 2); ctx.fill();
-    clearGlow(ctx); ctx.restore();
-  }
-  const vignette = ctx.createRadialGradient(W / 2, 360, 175, W / 2, 360, 620);
-  vignette.addColorStop(0, 'rgba(45,8,16,0)');
-  vignette.addColorStop(0.62, 'rgba(58,8,18,0.14)');
-  vignette.addColorStop(1, 'rgba(18,2,10,0.76)');
-  ctx.fillStyle = vignette; ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0, 0, W, H);
+  roundedRect(ctx, 220, 154, 520, 412, 16);
+  ctx.fillStyle = 'rgba(26,26,46,0.9)'; ctx.fill();
+  ctx.strokeStyle = '#FFB000'; ctx.lineWidth = 2; ctx.stroke();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = C.hot; ctx.font = '800 13px Trebuchet MS, sans-serif'; ctx.letterSpacing = '0.26em';
-  ctx.fillText('LAST LIGHT EXTINGUISHED', W / 2, 233); ctx.letterSpacing = '0px';
-  ctx.fillStyle = C.cream; ctx.font = '900 48px Trebuchet MS, sans-serif';
-  ctx.fillText('THE LINE HAS FALLEN', W / 2, 300);
-  ctx.fillStyle = C.ember; ctx.font = '900 50px Trebuchet MS, sans-serif';
-  ctx.fillText(String(Math.max(0, world.score || 0)).padStart(6, '0'), W / 2, 388);
-  ctx.fillStyle = 'rgba(246,237,216,0.73)'; ctx.font = '700 13px Trebuchet MS, sans-serif';
-  ctx.fillText(`WAVE ${world.wave || 1} REACHED     ·     BEST ${String(ui.best || 0).padStart(6, '0')}`, W / 2, 437);
-  ctx.fillStyle = 'rgba(255,179,71,0.8)'; ctx.font = '700 12px Trebuchet MS, sans-serif';
-  ctx.fillText(`${world.stats?.kills || 0} MOTHS DOWN · ${world.stats?.breaches || 0} BREACHES`, W / 2, 471);
-  const pulse = 0.7 + 0.3 * Math.sin(time * 3.2);
-  ctx.globalAlpha = pulse; ctx.fillStyle = C.cream; ctx.font = '800 16px Trebuchet MS, sans-serif';
-  ctx.fillText('PRESS R — ANOTHER WATCH', W / 2, 515); ctx.globalAlpha = 1;
+  ctx.lineJoin = 'round'; ctx.font = '900 52px Trebuchet MS, sans-serif';
+  ctx.strokeStyle = '#B52222'; ctx.lineWidth = 5;
+  ctx.strokeText('GAME OVER', W / 2, 210);
+  glow(ctx, '#FFB000', 12);
+  ctx.fillStyle = '#FFD700'; ctx.fillText('GAME OVER', W / 2, 210);
+  clearGlow(ctx);
+  ctx.fillStyle = 'rgba(255,255,255,0.64)'; ctx.font = '800 11px Trebuchet MS, sans-serif';
+  ctx.fillText('FINAL SCORE', W / 2, 257);
+  ctx.fillStyle = '#FFFFFF'; ctx.font = '900 72px Trebuchet MS, sans-serif';
+  ctx.fillText(String(Math.max(0, world.score || 0)).padStart(6, '0'), W / 2, 305);
+  ctx.fillStyle = 'rgba(255,176,0,0.28)'; ctx.fillRect(286, 352, 388, 1);
+  ctx.fillStyle = '#FFD700'; ctx.font = '800 20px Trebuchet MS, sans-serif';
+  ctx.fillText(`WAVE ${world.wave || 1}`, W / 2, 383);
+  ctx.fillText(`KILLS ${world.stats?.kills || 0}`, W / 2, 418);
+  // There is no run-wide max-chain stat; show the earned final multiplier.
+  ctx.fillText(`CHAIN x${world.multiplier || 1}`, W / 2, 453);
+  ctx.fillStyle = '#FFFFFF'; ctx.font = '800 14px Trebuchet MS, sans-serif';
+  ctx.fillText('PRESS R TO RESTART', W / 2, 530);
+  ctx.restore();
 }
 
 // ===== State-derived screen shake =====
@@ -991,7 +1084,7 @@ export function createRenderer(ctx) {
     ctx.save();
     if (ui.screen !== 'title') shakeScene(ctx, world, time);
     drawBackground(ctx, time);
-    drawDangerZone(ctx, time);
+    drawDangerZone(ctx, world.time ?? 0);
     drawRail(ctx, time);
     for (const spark of world.sparks || []) drawSpark(ctx, spark, time);
     for (const moth of world.moths || []) drawMoth(ctx, moth, time);
@@ -999,35 +1092,7 @@ export function createRenderer(ctx) {
     drawWarden(ctx, world.warden, time);
     for (const bolt of world.bolts || []) drawBolt(ctx, bolt);
     drawHitRings(ctx, world.hitRings);
-    // ===== Kill-flash ember rings and deterministic spark streaks =====
-    for (const flash of world.killFlashes || []) {
-      const life = flash.maxLife ? Math.max(0, Math.min(1, flash.life / flash.maxLife)) : 0;
-      const progress = 1 - life;
-      const radius = 6 + progress * 44;
-      let hash = (Math.imul(Math.round(flash.x * 16), 73856093) ^ Math.imul(Math.round(flash.y * 16), 19349663)) >>> 0;
-      hash ^= hash >>> 16; hash = Math.imul(hash, 0x45d9f3b) >>> 0; hash ^= hash >>> 16;
-      const offset = hash / 0x100000000 * Math.PI * 2;
-      ctx.save(); ctx.globalAlpha = life * 0.72;
-      const burst = ctx.createRadialGradient(flash.x, flash.y, 1, flash.x, flash.y, radius + 12);
-      burst.addColorStop(0, 'rgba(255,247,210,0.56)');
-      burst.addColorStop(0.4, `${flash.color || C.ember}88`);
-      burst.addColorStop(1, 'rgba(255,120,55,0)');
-      ctx.fillStyle = burst; ctx.beginPath(); ctx.arc(flash.x, flash.y, radius + 12, 0, Math.PI * 2); ctx.fill();
-      glow(ctx, flash.color || C.ember, 12);
-      ctx.strokeStyle = '#FFE6AA'; ctx.lineWidth = 2.2 * life;
-      ctx.beginPath(); ctx.arc(flash.x, flash.y, radius, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = flash.color || C.ember; ctx.lineWidth = 1.1 * life;
-      for (let i = 0; i < 12; i += 1) {
-        const angle = offset + i * Math.PI / 6;
-        const inner = radius + 2;
-        const outer = inner + 4 + ((hash >>> (i % 16)) & 7) + progress * 8;
-        ctx.beginPath();
-        ctx.moveTo(flash.x + Math.cos(angle) * inner, flash.y + Math.sin(angle) * inner);
-        ctx.lineTo(flash.x + Math.cos(angle) * outer, flash.y + Math.sin(angle) * outer);
-        ctx.stroke();
-      }
-      clearGlow(ctx); ctx.restore();
-    }
+    drawKillFlashes(ctx, world.killFlashes);
     drawSplitEffects(ctx, world.splitEffects);
     drawParticles(ctx, world.particles);
     ctx.restore();
