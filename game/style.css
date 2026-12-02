@@ -8,6 +8,7 @@
   --cream: #f6edd8;
   --cream-dim: rgba(246, 237, 216, 0.62);
   --line: rgba(255, 179, 71, 0.45);
+  --stage-border: 5px;
 }
 
 * {
@@ -91,9 +92,10 @@ body {
   aspect-ratio: 4 / 3;
   align-self: center;
   overflow: hidden;
-  border: 5px solid var(--ember-hot);
+  border: 0;
   background: var(--sky);
   box-shadow:
+    inset 0 0 0 var(--stage-border) var(--ember-hot),
     0 0 0 1px rgba(255, 179, 71, 0.28),
     0 0 26px rgba(255, 120, 71, 0.24),
     0 14px 46px rgba(0, 0, 0, 0.46);
@@ -158,7 +160,7 @@ body {
   }
 
   .stage {
-    border-width: 3px;
+    --stage-border: 3px;
   }
 
   .controls-line {
@@ -189,7 +191,7 @@ body {
 
   .stage {
     width: min(100%, calc((100svh - 96px) * 4 / 3));
-    border-width: 3px;
+    --stage-border: 3px;
   }
 
   .controls-line {
